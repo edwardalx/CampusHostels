@@ -2,8 +2,6 @@ using AutoMapper;
 using CampusHostels.API.Application.DTOs;
 using CampusHostels.API.API.Extensions;
 using CampusHostels.API.Application.Interfaces;
-using CampusHostels.API.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,12 +12,10 @@ namespace CampusHostels.API.API.Controllers;
 public class TenanciesController : ControllerBase
 {
     private readonly ITenancyService _service;
-    private readonly ApplicationDbContext _db;
 
-    public TenanciesController(ITenancyService service, ApplicationDbContext db)
+    public TenanciesController(ITenancyService service)
     {
         _service = service;
-        _db = db;
     }
 
     [Authorize]
@@ -50,12 +46,12 @@ public class TenanciesController : ControllerBase
 
     [Authorize]
     [HttpGet("{id:int}")]
-    public async Task<IActionResult> Get(int id)
+    public async Task<IActionResult> Get(int id, CancellationToken cancellationToken = default)
     {
         if (!User.TryGetTenantId(out var tenantId)) return Unauthorized();
 
         // Someone else's tenancy looks exactly like one that does not exist.
-        var owns = await _db.TenancyAgreements.AnyAsync(t => t.Id == id && t.TenantId == tenantId);
+        var owns = await _service.TenantOwnsTenancyAsync(id, tenantId, cancellationToken);
         if (!owns) return NotFound();
 
         var tenancy = await _service.GetByIdAsync(id);

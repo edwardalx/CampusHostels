@@ -1,9 +1,8 @@
 using CampusHostels.API.Application.DTOs;
-using CampusHostels.API.Domain.Enums;
-using CampusHostels.API.Infrastructure.Data;
+using CampusHostels.API.Application.Interfaces;
+using CampusHostels.API.Application.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace CampusHostels.API.API.Controllers;
 
@@ -11,11 +10,11 @@ namespace CampusHostels.API.API.Controllers;
 [Route("api/Payments")]
 public class ManagedPaymentsController : ControllerBase
 {
-    private readonly ApplicationDbContext _db;
+    private readonly IManagedPaymentsService _payments;
 
-    public ManagedPaymentsController(ApplicationDbContext db)
+    public ManagedPaymentsController(IManagedPaymentsService payments)
     {
-        _db = db;
+        _payments = payments;
     }
 
     /// <summary>
@@ -61,110 +60,17 @@ public class ManagedPaymentsController : ControllerBase
             return BadRequest(new { error = "sortDir must be 'asc' or 'desc'." });
         }
 
-        var descending = sortDir is null
-            ? sortKey != "name"
-            : sortDir.Equals("desc", StringComparison.OrdinalIgnoreCase);
-
         var isSuperManager = User.HasClaim("managerTier", "Super");
         if (ownerId.HasValue && !isSuperManager)
         {
             return Forbid();
         }
 
-        var scoped =
-            from payment in _db.Payments.AsNoTracking()
-            join unit in _db.Units.AsNoTracking() on payment.UnitId equals unit.Id
-            join property in _db.Properties.AsNoTracking() on unit.PropertyId equals property.Id
-            where (isSuperManager || property.OwnerManagerId == managerId)
-                && (ownerId == null || property.OwnerManagerId == ownerId)
-            select new { payment, unit, property };
-
-        var rows =
-            from item in scoped
-            join user in _db.Users.AsNoTracking() on item.payment.TenantId equals user.TenantId into users
-            from user in users.DefaultIfEmpty()
-            select new
-            {
-                item.payment,
-                item.unit,
-                item.property,
-                FirstName = user != null ? user.FirstName : "",
-                LastName = user != null ? user.LastName : "",
-                Date = item.payment.PaidAt ?? item.payment.CreatedAt
-            };
-
-        var term = search?.Trim().ToLowerInvariant();
-        if (!string.IsNullOrEmpty(term))
-        {
-            rows = rows.Where(r =>
-                (r.FirstName + " " + r.LastName).ToLower().Contains(term)
-                || r.payment.Email.ToLower().Contains(term));
-        }
-
-        var ordered = (sortKey, descending) switch
-        {
-            ("amount", false) => rows.OrderBy(r => r.payment.Amount).ThenBy(r => r.payment.Id),
-            ("amount", true) => rows.OrderByDescending(r => r.payment.Amount).ThenBy(r => r.payment.Id),
-            ("name", false) => rows.OrderBy(r => r.FirstName).ThenBy(r => r.LastName).ThenBy(r => r.payment.Id),
-            ("name", true) => rows.OrderByDescending(r => r.FirstName).ThenByDescending(r => r.LastName).ThenBy(r => r.payment.Id),
-            (_, false) => rows.OrderBy(r => r.Date).ThenBy(r => r.payment.Id),
-            _ => rows.OrderByDescending(r => r.Date).ThenBy(r => r.payment.Id),
-        };
-
-        var totalCount = await rows.CountAsync(cancellationToken);
-
-        var items = await ordered
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .Select(r => new ManagedPaymentDto
-            {
-                PaymentId = r.payment.Id,
-                Reference = r.payment.Reference,
-                TenantId = r.payment.TenantId,
-                TenantName = (r.FirstName + " " + r.LastName).Trim(),
-                Email = r.payment.Email,
-                PropertyId = r.property.Id,
-                PropertyName = r.property.Name,
-                OwnerManagerId = r.property.OwnerManagerId,
-                UnitId = r.unit.Id,
-                RoomNumber = r.unit.RoomNumber,
-                Amount = r.payment.Amount,
-                Currency = r.payment.Currency,
-                Status = r.payment.Status.ToString(),
-                Channel = r.payment.Channel,
-                Date = r.Date
-            })
-            .ToListAsync(cancellationToken);
-
-        // Summaries cover the same scope (including the owner filter) as the list.
-        var now = DateTime.UtcNow;
-        var yearStart = new DateTime(now.Year, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var nextYearStart = yearStart.AddYears(1);
-
-        var collected = await scoped
-            .Where(r => r.payment.Status == PaymentStatus.Success
-                && r.payment.PaidAt >= yearStart
-                && r.payment.PaidAt < nextYearStart)
-            .GroupBy(r => r.payment.Currency)
-            .Select(g => new { Currency = g.Key, Amount = g.Sum(r => r.payment.Amount) })
-            .ToDictionaryAsync(r => r.Currency, r => r.Amount, cancellationToken);
-
-        var pending = await scoped.CountAsync(r => r.payment.Status == PaymentStatus.Pending, cancellationToken);
-        var failed = await scoped.CountAsync(r => r.payment.Status == PaymentStatus.Failed, cancellationToken);
-
-        return Ok(new ManagedPaymentsResponseDto
-        {
-            Items = items,
-            Page = page,
-            PageSize = pageSize,
-            TotalCount = totalCount,
-            Summary = new PaymentSummaryDto
-            {
-                CollectedThisYearByCurrency = collected,
-                Pending = pending,
-                Failed = failed,
-                Year = now.Year
-            }
-        });
+        var descending = sortDir is null
+            ? sortKey != "name"
+            : sortDir.Equals("desc", StringComparison.OrdinalIgnoreCase);
+        var scope = new ManagerDataScope(managerId, isSuperManager, ownerId);
+        var result = await _payments.GetManagedAsync(scope, sortKey, descending, search, page, pageSize, cancellationToken);
+        return Ok(result);
     }
 }

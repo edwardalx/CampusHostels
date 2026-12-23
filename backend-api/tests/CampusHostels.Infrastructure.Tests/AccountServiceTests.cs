@@ -54,7 +54,7 @@ public class AccountServiceTests
     }
 
     [Fact]
-    public async Task RegisterAsync_DuplicateUsername_ThrowsException()
+    public async Task RegisterAsync_DuplicateEmail_ThrowsException()
     {
         var context = CreateInMemoryContext();
         var service = CreateService(context);
@@ -71,7 +71,7 @@ public class AccountServiceTests
 
         var dto = new RegisterDto
         {
-            Email = "new@example.com",
+            Email = "existing@example.com",
             Password = "Password123!",
             Role = "tenant"
         };
@@ -89,7 +89,8 @@ public class AccountServiceTests
         {
             Email = "test@example.com",
             Password = "Password123!",
-            Role = "tenant"
+            Role = "tenant",
+            IsActive = true
         });
 
         var response = await service.LoginAsync(new LoginDto
@@ -113,7 +114,8 @@ public class AccountServiceTests
         {
             Email = "test@example.com",
             Password = "Password123!",
-            Role = "tenant"
+            Role = "tenant",
+            IsActive = true
         });
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.LoginAsync(new LoginDto

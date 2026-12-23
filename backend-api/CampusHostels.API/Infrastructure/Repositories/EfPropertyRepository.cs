@@ -2,6 +2,7 @@ using CampusHostels.API.Domain.Entities;
 using CampusHostels.API.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace CampusHostels.API.Infrastructure.Repositories;
@@ -25,7 +26,7 @@ public class EfPropertyRepository : IPropertyRepository
         return await _db.Properties.AsNoTracking().OrderBy(p => p.Id).ToListAsync();
     }
 
-    public async Task<IEnumerable<Property>> GetForManagerAsync(Guid? ownerManagerId)
+    public async Task<IEnumerable<Property>> GetForManagerAsync(Guid? ownerManagerId, CancellationToken cancellationToken = default)
     {
         var query = _db.Properties
             .AsNoTracking()
@@ -37,7 +38,7 @@ public class EfPropertyRepository : IPropertyRepository
             query = query.Where(property => property.OwnerManagerId == ownerManagerId.Value);
         }
 
-        return await query.OrderBy(property => property.Id).ToListAsync();
+        return await query.OrderBy(property => property.Id).ToListAsync(cancellationToken);
     }
 
     public async Task<Property?> GetByIdAsync(int id)

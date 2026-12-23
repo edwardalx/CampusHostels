@@ -34,7 +34,7 @@ services:
     restart: always
 
   ef-migrator:
-    image: mcr.microsoft.com/dotnet/sdk:9.0
+    image: mcr.microsoft.com/dotnet/sdk:11.0
     working_dir: /src/CampusHostels.API
     volumes:
       - ./backend-api:/src
@@ -49,7 +49,7 @@ services:
       - -c
       - >-
         set -eu;
-        dotnet tool install --tool-path /tmp/tools dotnet-ef --version 9.0.10;
+        dotnet tool install --tool-path /tmp/tools dotnet-ef --version 11.0.1;
         exec /tmp/tools/dotnet-ef database update --project CampusHostels.API.csproj --context ApplicationDbContext
     depends_on:
       - db

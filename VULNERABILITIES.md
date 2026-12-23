@@ -204,7 +204,7 @@ Scope: `backend-api/CampusHostels.API`, `image-server/`, `frontend/campushostel-
 - **Location and facts:**
   - `backend-api/Dockerfile` and `image-server/Dockerfile` have no `USER` (containers run as root) and there is no `.dockerignore`. `COPY . .` places `appsettings.Development.json` (cloud-DB credential) and test projects in the build context; `dotnet publish` includes `appsettings*.json` by default, so the Development file is likely shipped in the production image (Likely).
   - `docker-compose.yml` passes the whole `.env` to `db`, `mssql`, `web`, `backend_api`, `image-server` and `app1` via `env_file` (`:5-6,22-23,71-72,96-97,116-117,135-136`), including the BookShelf app (`:130-144`, an unrelated codebase built from `/var/www/book-shelf-be`). Every container sees every secret.
-  - Unpinned or floating images: `mssql/server:2019-latest` (`:20`), `portainer-ce:latest` (`:147`), `nginx:1.25-alpine` (old minor), `dotnet/sdk:9.0`.
+  - Unpinned or floating images: `mssql/server:2019-latest` (`:20`), `portainer-ce:latest` (`:147`), `nginx:1.25-alpine` (old minor), `dotnet/sdk:11.0`.
   - `ef-migrator` installs `dotnet-ef` from the internet at deploy time (`:49`) and runs migrations automatically in production (also `Jenkinsfile:52`), including the V-03 seed.
   - `Jenkinsfile:27,83,124` and `Jenkinsfile.fe`/`.full` use `ssh -o StrictHostKeyChecking=no` (man-in-the-middle on deploy). Pipelines have no build, test, dependency-scan or secret-scan stage; deployment pulls `main` on the server after `git stash`. `docker compose down` precedes `up` (`Jenkinsfile:55-56`), causing downtime.
 - **Fix:** Add `.dockerignore`; use multi-stage non-root images; per-service `environment`/Docker secrets instead of a shared `env_file`; pin image digests; pin host keys with `known_hosts`; add test, `dotnet list package --vulnerable`, `npm audit` and image-scan stages; separate the unrelated BookShelf stack.
@@ -249,8 +249,9 @@ Scope: `backend-api/CampusHostels.API`, `image-server/`, `frontend/campushostel-
 
 #### V-27 – Dependencies (not a substitute for a scanner)
 - **Likely:** `backend-admin/requirements.txt` pins Django 5.1.7; the 5.1 series is past its security-support window and 5.1.7 predates several security releases. The file is also UTF-16 encoded, which `pip` may mishandle. Upgrade to a supported LTS and re-encode as UTF-8.
-- **Needs verification:** `AutoMapper.Extensions.Microsoft.DependencyInjection 12.0.0` (`CampusHostels.API.csproj:24`) is an old major version; run `dotnet list package --vulnerable --include-transitive` to check advisories. `FluentValidation.AspNetCore 11.3.1` (`:26`) is no longer actively supported by its author. `Microsoft.AspNetCore.Authentication.JwtBearer 9.0.0` (`:48`, also `ImageServer.csproj:10`) is the initial 9.0 release; update to the latest 9.0.x.
-- Hygiene: `Hangfire.SqlServer` is referenced but PostgreSQL is used (`:31` vs `Program.cs:98-101`). Test project uses `EntityFrameworkCore.InMemory 8.0.0` against EF Core 9. `frontend/campushostel-admin` tracks both `package-lock.json` and `pnpm-lock.yaml` (the Dockerfile uses pnpm), which invites drift.
+- **Updated:** the API and image server now target .NET 11; AutoMapper is 15.1.4, and ASP.NET Core authentication/OpenAPI plus EF Core packages are on 11.0.1. The test projects target .NET 11 and use EF Core InMemory 11.0.1.
+- **Needs review:** `FluentValidation.AspNetCore 11.3.1` is no longer actively supported by its author.
+- Hygiene: `Hangfire.SqlServer` is referenced but PostgreSQL is used (`CampusHostels.API.csproj` vs `Program.cs`). The admin frontend's unused npm lockfile has been removed; it uses pnpm.
 - Frontend package versions looked current; no specific known-risky package could be justified from `package.json` alone. Run `npm audit`/`pnpm audit`.
 
 #### V-28 – Django fallback secret

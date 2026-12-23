@@ -11,6 +11,7 @@ using CampusHostels.API.Application.Services;
 using CampusHostels.API.Domain.Entities;
 using CampusHostels.API.Domain.Enums;
 using CampusHostels.API.Infrastructure.Data;
+using CampusHostels.API.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -68,6 +69,19 @@ public class SecurityTests
         ContractDurationMonths = 12
     };
 
+    private static PaymentService PaymentService(ApplicationDbContext db) =>
+        new(
+            db,
+            null!,
+            new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["App:BaseUrl"] = "https://example.test" })
+                .Build(),
+            null!,
+            null!);
+
+    private static TenancyService TenancyService(ApplicationDbContext db) =>
+        new(null!, null!, db, null!, null!, null!);
+
     // ------------------------------------------------------------------ tenancies
 
     [Fact]
@@ -78,7 +92,7 @@ public class SecurityTests
         db.TenancyAgreements.Add(Tenancy(1, owner));
         await db.SaveChangesAsync();
 
-        var controller = WithUser(new TenanciesController(null!, db), Tenant(Guid.NewGuid()));
+        var controller = WithUser(new TenanciesController(TenancyService(db)), Tenant(Guid.NewGuid()));
 
         Assert.IsType<NotFoundResult>(await controller.Get(1));
     }
@@ -87,7 +101,7 @@ public class SecurityTests
     public async Task Tenancies_Paid_ForAnotherTenantId_IsForbidden()
     {
         await using var db = NewDb();
-        var controller = WithUser(new TenanciesController(null!, db), Tenant(Guid.NewGuid()));
+        var controller = WithUser(new TenanciesController(TenancyService(db)), Tenant(Guid.NewGuid()));
 
         Assert.IsType<ForbidResult>(await controller.GetPaidTenancy(Guid.NewGuid()));
     }
@@ -96,7 +110,7 @@ public class SecurityTests
     public async Task Tenancies_Paid_WithManagerToken_IsUnauthorized()
     {
         await using var db = NewDb();
-        var controller = WithUser(new TenanciesController(null!, db), Manager());
+        var controller = WithUser(new TenanciesController(TenancyService(db)), Manager());
 
         Assert.IsType<UnauthorizedResult>(await controller.GetPaidTenancy(Guid.NewGuid()));
     }
@@ -107,7 +121,7 @@ public class SecurityTests
     public async Task Payments_History_ForAnotherTenantId_IsForbidden()
     {
         await using var db = NewDb();
-        var controller = WithUser(new PaymentsController(null!, null!, null!, db), Tenant(Guid.NewGuid()));
+        var controller = WithUser(new PaymentsController(PaymentService(db), null!), Tenant(Guid.NewGuid()));
 
         Assert.IsType<ForbidResult>(await controller.GetPaymentsByTenant(Guid.NewGuid()));
     }
@@ -118,7 +132,7 @@ public class SecurityTests
         await using var db = NewDb();
         db.TenancyAgreements.Add(Tenancy(7, Guid.NewGuid()));
         await db.SaveChangesAsync();
-        var controller = WithUser(new PaymentsController(null!, null!, null!, db), Tenant(Guid.NewGuid()));
+        var controller = WithUser(new PaymentsController(PaymentService(db), null!), Tenant(Guid.NewGuid()));
 
         Assert.IsType<NotFoundResult>(await controller.GetPaymentsByTenancy(7));
     }
@@ -129,7 +143,7 @@ public class SecurityTests
         await using var db = NewDb();
         db.TenancyAgreements.Add(Tenancy(3, Guid.NewGuid()));
         await db.SaveChangesAsync();
-        var controller = WithUser(new PaymentsController(null!, null!, null!, db), Tenant(Guid.NewGuid()));
+        var controller = WithUser(new PaymentsController(PaymentService(db), null!), Tenant(Guid.NewGuid()));
 
         var result = await controller.Initialize(new InitializePaymentRequest
         {
@@ -148,7 +162,7 @@ public class SecurityTests
         await using var db = NewDb();
         db.Payments.Add(new Payment { Reference = "PAY-1", TenantId = Guid.NewGuid(), Email = "x@y.com", Amount = 10 });
         await db.SaveChangesAsync();
-        var controller = WithUser(new PaymentsController(null!, null!, null!, db), Tenant(Guid.NewGuid()));
+        var controller = WithUser(new PaymentsController(PaymentService(db), null!), Tenant(Guid.NewGuid()));
 
         Assert.IsType<ForbidResult>(await controller.Verify(new VerifyRequest { Reference = "PAY-1" }));
     }
@@ -157,7 +171,7 @@ public class SecurityTests
     public async Task Payments_Verify_UnknownReference_IsNotFound()
     {
         await using var db = NewDb();
-        var controller = WithUser(new PaymentsController(null!, null!, null!, db), Tenant(Guid.NewGuid()));
+        var controller = WithUser(new PaymentsController(PaymentService(db), null!), Tenant(Guid.NewGuid()));
 
         Assert.IsType<NotFoundObjectResult>(await controller.Verify(new VerifyRequest { Reference = "nope" }));
     }

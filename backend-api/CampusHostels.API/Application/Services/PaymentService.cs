@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace CampusHostels.API.Application.Services;
@@ -171,11 +172,9 @@ public class PaymentService : IPaymentService
         var payment = await _db.Payments.FirstOrDefaultAsync(p => p.Reference == reference)
             ?? throw new InvalidOperationException($"Payment {reference} not found.");
 
-        var dto = MapToDto(payment);
-
         if (payment.Status == PaymentStatus.Success)
         {
-            return dto;
+            return MapToDto(payment);
         }
 
         var (isValid, actualChannel, _) = await _paystack.VerifyTransactionAsync(reference);
@@ -188,7 +187,7 @@ public class PaymentService : IPaymentService
             payment.Status = PaymentStatus.Failed;
             payment.PaidAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
-            return dto;
+            return MapToDto(payment);
         }
 
         payment.Status = PaymentStatus.Success;
@@ -230,7 +229,7 @@ public class PaymentService : IPaymentService
 
         _notifier.Notify(tenancy.Unit!.PropertyId, "Payment received", $"{payment.Currency} {payment.Amount:N2} paid for room {tenancy.Unit.RoomNumber ?? "-"}.", "/manager/payments");
 
-        return dto;
+        return MapToDto(payment);
     }
 
     public async Task<IEnumerable<Payment>> GetPaymentsByTenancyAsync(int tenancyId)
@@ -263,6 +262,23 @@ public class PaymentService : IPaymentService
             })
             .ToListAsync();
     }
+
+    public Task<bool> TenantOwnsTenancyAsync(int tenancyId, Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        return _db.TenancyAgreements
+            .AsNoTracking()
+            .AnyAsync(tenancy => tenancy.Id == tenancyId && tenancy.TenantId == tenantId, cancellationToken);
+    }
+
+    public Task<Guid?> GetPaymentTenantIdAsync(string reference, CancellationToken cancellationToken = default)
+    {
+        return _db.Payments
+            .AsNoTracking()
+            .Where(payment => payment.Reference == reference)
+            .Select(payment => (Guid?)payment.TenantId)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     private PaymentDto MapToDto(Payment payment)
     {
         return new PaymentDto

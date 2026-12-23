@@ -1,16 +1,12 @@
 using System.IO;
 using System.Text;
 using System.Text.Json;
-using AutoMapper;
 using System.Threading.Tasks;
 using CampusHostels.API.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using CampusHostels.API.Application.DTOs;
-using CampusHostels.API.Domain.Entities;
 using CampusHostels.API.API.Extensions;
-using CampusHostels.API.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 
 using System.ComponentModel.DataAnnotations;
 
@@ -23,15 +19,11 @@ public class PaymentsController : ControllerBase
 {
     private readonly IPaymentService _paymentService;
     private readonly IPaystackService _paystack;
-    private readonly IMapper _mapper;
-    private readonly ApplicationDbContext _db;
 
-    public PaymentsController(IPaymentService paymentService, IPaystackService paystack, IMapper mapper, ApplicationDbContext db)
+    public PaymentsController(IPaymentService paymentService, IPaystackService paystack)
     {
         _paymentService = paymentService;
         _paystack = paystack;
-        _mapper = mapper;
-        _db = db;
     }
 
     //     public class InitializeRequest
@@ -62,12 +54,12 @@ public class PaymentsController : ControllerBase
     // }
 
     [HttpPost("initialize")]
-    public async Task<IActionResult> Initialize([FromBody] InitializePaymentRequest req)
+    public async Task<IActionResult> Initialize([FromBody] InitializePaymentRequest req, CancellationToken cancellationToken = default)
     {
         if (!User.TryGetTenantId(out var tenantId)) return Unauthorized();
 
         // A tenant may only start a payment against their own tenancy.
-        var ownsTenancy = await _db.TenancyAgreements.AnyAsync(t => t.Id == req.TenancyId && t.TenantId == tenantId);
+        var ownsTenancy = await _paymentService.TenantOwnsTenancyAsync(req.TenancyId, tenantId, cancellationToken);
         if (!ownsTenancy) return Forbid();
 
         // var entity = _mapper.Map<Domain.Entities.Payment>(req);
@@ -81,7 +73,7 @@ public class PaymentsController : ControllerBase
     // }
 
     [HttpPost("verify")]
-    public async Task<IActionResult> Verify([FromBody] VerifyRequest req)
+    public async Task<IActionResult> Verify([FromBody] VerifyRequest req, CancellationToken cancellationToken = default)
     {
 
         if (req == null || string.IsNullOrWhiteSpace(req.Reference))
@@ -90,10 +82,7 @@ public class PaymentsController : ControllerBase
         if (!User.TryGetTenantId(out var tenantId)) return Unauthorized();
 
         // Only the tenant who made the payment can ask for it to be verified (the webhook covers everyone else).
-        var paymentTenantId = await _db.Payments
-            .Where(p => p.Reference == req.Reference)
-            .Select(p => (Guid?)p.TenantId)
-            .FirstOrDefaultAsync();
+        var paymentTenantId = await _paymentService.GetPaymentTenantIdAsync(req.Reference, cancellationToken);
         if (paymentTenantId is null) return NotFound("Payment not found");
         if (paymentTenantId != tenantId) return Forbid();
 
@@ -145,11 +134,11 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpGet("tenancy/{tenancyId}")]
-    public async Task<IActionResult> GetPaymentsByTenancy(int tenancyId)
+    public async Task<IActionResult> GetPaymentsByTenancy(int tenancyId, CancellationToken cancellationToken = default)
     {
         if (!User.TryGetTenantId(out var tenantId)) return Unauthorized();
 
-        var ownsTenancy = await _db.TenancyAgreements.AnyAsync(t => t.Id == tenancyId && t.TenantId == tenantId);
+        var ownsTenancy = await _paymentService.TenantOwnsTenancyAsync(tenancyId, tenantId, cancellationToken);
         if (!ownsTenancy) return NotFound();
 
         // Return a DTO, not the entity (which carries the tenant's email, phone and id).

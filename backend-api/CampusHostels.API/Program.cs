@@ -45,35 +45,28 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
-    c.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo
+    c.SwaggerDoc("v1", new Microsoft.OpenApi.OpenApiInfo
     {
         Title = "CampusHostels API",
         Version = "v1"
     });
 
     // Add JWT Bearer Authorization
-    c.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+    c.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.OpenApiSecurityScheme
     {
         Name = "Authorization",
-        Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http,
+        Type = Microsoft.OpenApi.SecuritySchemeType.Http,
         Scheme = "bearer",
         BearerFormat = "JWT",
-        In = Microsoft.OpenApi.Models.ParameterLocation.Header,
+        In = Microsoft.OpenApi.ParameterLocation.Header,
         Description = "Enter JWT token like: Bearer {your token}"
     });
 
-    c.AddSecurityRequirement(new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
+    c.AddSecurityRequirement(_ => new Microsoft.OpenApi.OpenApiSecurityRequirement
     {
         {
-            new Microsoft.OpenApi.Models.OpenApiSecurityScheme
-            {
-                Reference = new Microsoft.OpenApi.Models.OpenApiReference
-                {
-                    Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme,
-                    Id = "Bearer"
-                }
-            },
-            new string[] {}
+            new Microsoft.OpenApi.OpenApiSecuritySchemeReference("Bearer", null, null),
+            new List<string>()
         }
     });
 });
@@ -83,7 +76,8 @@ builder.Services.AddSwaggerGen(c =>
 builder.Services.AddSingleton<IMapper>(_ =>
 {
     var config = new MapperConfiguration(cfg =>
-        cfg.AddProfile(new MappingProfile()));
+        cfg.AddProfile(new MappingProfile()),
+        Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
     return config.CreateMapper();
 });
 #endregion
@@ -94,6 +88,7 @@ builder.Services.AddScoped<IUnitRepository, EfUnitRepository>();
 builder.Services.AddScoped<ITenancyRepository, EfTenancyRepository>();
 builder.Services.AddScoped<IMessageRepository, EfMessageRepository>();
 builder.Services.AddScoped<IReviewRatingRepository, EfReviewRatingRepository>();
+builder.Services.AddScoped<IManagerPushSubscriptionRepository, EfManagerPushSubscriptionRepository>();
 #endregion
 
 #region Services
@@ -108,18 +103,28 @@ builder.Services.AddScoped<EmailService>(); // Not interface-based since it's on
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>(); // Register IEmailSender to resolve to EmailService
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<IReviewRating, ReviewRatingService>();
+builder.Services.AddScoped<IManagerPushSubscriptionService, ManagerPushSubscriptionService>();
+builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<IReportsService, ReportsService>();
+builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
+builder.Services.AddScoped<IManagedPaymentsService, ManagedPaymentsService>();
+builder.Services.AddScoped<IManagedTenantsService, ManagedTenantsService>();
+builder.Services.AddScoped<IManagedPropertiesService, ManagedPropertiesService>();
 builder.Services.AddHttpClient<IPushNotificationService, PushNotificationService>();
 builder.Services.AddScoped<IManagerActivityNotifier, ManagerActivityNotifier>();
 #endregion
 
 #region Background Service
 // builder.Services.AddHostedService<MyWorker>();   //uncomment this to get the MyWorker background service running
-builder.Services.AddHangfire(config =>
-    config.UsePostgreSqlStorage(options =>
-        options.UseNpgsqlConnection(
-            builder.Configuration.GetConnectionString("DefaultConnection"))));
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddHangfire(config =>
+        config.UsePostgreSqlStorage(options =>
+            options.UseNpgsqlConnection(
+                builder.Configuration.GetConnectionString("DefaultConnection"))));
 
-builder.Services.AddHangfireServer();
+    builder.Services.AddHangfireServer();
+}
 #endregion
 
 #region WhatsApp Service (Whapi.Cloud)
@@ -145,7 +150,12 @@ builder.Services.AddHttpClient<CampusHostels.API.Application.Interfaces.IPaystac
 #endregion
 
 #region Database
-if (builder.Environment.IsDevelopment())
+if (builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddDbContext<ApplicationDbContext>(options =>
+        options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
+}
+else if (builder.Environment.IsDevelopment())
 {
     Console.WriteLine("🚀 DEVELOPMENT: Using SQLite database");
 
@@ -274,10 +284,10 @@ builder.Host.UseSerilog((context, configuration) =>
 var app = builder.Build();
 
 #region Run hangfire backgrond job
-using (var scope = app.Services.CreateScope())
+if (!app.Environment.IsEnvironment("Testing"))
 {
-    var recurringJobManager = scope.ServiceProvider
-        .GetRequiredService<IRecurringJobManager>();
+    using var scope = app.Services.CreateScope();
+    var recurringJobManager = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();
 
     recurringJobManager.AddOrUpdate<TenancyJob>(
         "tenancy-check-job",
@@ -342,7 +352,10 @@ app.UseCors("AllowReactApp");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.UseHangfireDashboard();
+if (!app.Environment.IsEnvironment("Testing"))
+{
+    app.UseHangfireDashboard();
+}
 
 await SuperManagerBootstrap.RunAsync(app.Services, app.Configuration);
 

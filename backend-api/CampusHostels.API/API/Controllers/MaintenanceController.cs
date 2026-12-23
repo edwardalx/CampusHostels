@@ -1,11 +1,9 @@
 using CampusHostels.API.Application.DTOs;
 using CampusHostels.API.Application.Interfaces;
-using CampusHostels.API.Domain.Entities;
+using CampusHostels.API.Application.Models;
 using CampusHostels.API.Domain.Enums;
-using CampusHostels.API.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace CampusHostels.API.API.Controllers;
 
@@ -14,18 +12,13 @@ namespace CampusHostels.API.API.Controllers;
 public class MaintenanceController : ControllerBase
 {
     private const int MaxOpenRequestsPerTenant = 10;
-    private const int MyRequestsLimit = 50;
 
-    private readonly ApplicationDbContext _db;
-    private readonly IManagerActivityNotifier _notifier;
+    private readonly IMaintenanceService _maintenance;
 
-    public MaintenanceController(ApplicationDbContext db, IManagerActivityNotifier notifier)
+    public MaintenanceController(IMaintenanceService maintenance)
     {
-        _db = db;
-        _notifier = notifier;
+        _maintenance = maintenance;
     }
-
-    // ---------------------------------------------------------------- tenants
 
     /// <summary>Tenancies the signed-in tenant can currently raise a request against.</summary>
     [Authorize]
@@ -33,26 +26,7 @@ public class MaintenanceController : ControllerBase
     public async Task<IActionResult> GetMyTenancies(CancellationToken cancellationToken)
     {
         if (!TryGetTenantId(out var tenantId)) return Unauthorized();
-
-        var now = DateTime.UtcNow;
-        var today = now.Date;
-        var options = await _db.TenancyAgreements
-            .AsNoTracking()
-            .Where(t => t.TenantId == tenantId
-                && t.IsActive
-                && t.TotalAmountPaid != null
-                && t.ContractStartDate <= now
-                && (t.ContractEndDate == null || t.ContractEndDate >= today))
-            .OrderByDescending(t => t.ContractStartDate)
-            .Select(t => new MaintenanceTenancyOptionDto
-            {
-                TenancyAgreementId = t.Id,
-                PropertyName = t.Property!.Name,
-                RoomNumber = t.Unit!.RoomNumber
-            })
-            .ToListAsync(cancellationToken);
-
-        return Ok(options);
+        return Ok(await _maintenance.GetMyTenanciesAsync(tenantId, cancellationToken));
     }
 
     /// <summary>Raise a maintenance concern against one of the tenant's own current tenancies.</summary>
@@ -62,49 +36,23 @@ public class MaintenanceController : ControllerBase
     {
         if (!TryGetTenantId(out var tenantId)) return Unauthorized();
 
-        var now = DateTime.UtcNow;
-        var today = now.Date;
-        var tenancy = await _db.TenancyAgreements
-            .AsNoTracking()
-            .Where(t => t.Id == dto.TenancyAgreementId
-                && t.TenantId == tenantId
-                && t.IsActive
-                && t.TotalAmountPaid != null
-                && t.ContractStartDate <= now
-                && (t.ContractEndDate == null || t.ContractEndDate >= today))
-            .Select(t => new { t.Id, t.PropertyId, t.UnitId })
-            .FirstOrDefaultAsync(cancellationToken);
-
-        // Same answer whether the tenancy is missing, someone else's, or no longer current.
-        if (tenancy is null)
+        var result = await _maintenance.CreateAsync(tenantId, dto, cancellationToken);
+        if (result.Outcome == MaintenanceCreateOutcome.TenancyUnavailable)
         {
             return BadRequest(new { error = "Choose one of your current tenancies." });
         }
 
-        var openCount = await _db.MaintenanceRequests.CountAsync(
-            r => r.TenantId == tenantId && r.Status != MaintenanceStatus.Resolved, cancellationToken);
-        if (openCount >= MaxOpenRequestsPerTenant)
+        if (result.Outcome == MaintenanceCreateOutcome.OpenRequestLimitReached)
         {
-            return BadRequest(new { error = $"You already have {MaxOpenRequestsPerTenant} unresolved requests. Please wait for some to be resolved." });
+            return BadRequest(new { error = $"You already have {result.Limit} unresolved requests. Please wait for some to be resolved." });
         }
 
-        var request = new MaintenanceRequest
+        if (result.Outcome != MaintenanceCreateOutcome.Created || result.RequestId is null || result.Status is null)
         {
-            TenantId = tenantId,
-            TenancyAgreementId = tenancy.Id,
-            PropertyId = tenancy.PropertyId,
-            UnitId = tenancy.UnitId,
-            Category = dto.Category,
-            Title = dto.Title.Trim(),
-            Description = dto.Description.Trim()
-        };
+            throw new InvalidOperationException("Maintenance service returned an invalid create result.");
+        }
 
-        _db.MaintenanceRequests.Add(request);
-        await _db.SaveChangesAsync(cancellationToken);
-
-        _notifier.Notify(request.PropertyId, "New maintenance request", $"Category: {request.Category}", "/manager/maintenance");
-
-        return Created($"api/Maintenance/{request.Id}", new { id = request.Id, status = request.Status.ToString() });
+        return Created($"api/Maintenance/{result.RequestId}", new { id = result.RequestId, status = result.Status.ToString() });
     }
 
     /// <summary>The signed-in tenant's own requests, newest first.</summary>
@@ -113,31 +61,8 @@ public class MaintenanceController : ControllerBase
     public async Task<IActionResult> GetMine(CancellationToken cancellationToken)
     {
         if (!TryGetTenantId(out var tenantId)) return Unauthorized();
-
-        var items = await _db.MaintenanceRequests
-            .AsNoTracking()
-            .Where(r => r.TenantId == tenantId)
-            .OrderByDescending(r => r.CreatedAt)
-            .ThenByDescending(r => r.Id)
-            .Take(MyRequestsLimit)
-            .Select(r => new MyMaintenanceRequestDto
-            {
-                Id = r.Id,
-                PropertyName = r.Property!.Name,
-                RoomNumber = r.Unit!.RoomNumber,
-                Category = r.Category.ToString(),
-                Title = r.Title,
-                Description = r.Description,
-                Status = r.Status.ToString(),
-                CreatedAt = r.CreatedAt,
-                ResolvedAt = r.ResolvedAt
-            })
-            .ToListAsync(cancellationToken);
-
-        return Ok(items);
+        return Ok(await _maintenance.GetMineAsync(tenantId, cancellationToken));
     }
-
-    // --------------------------------------------------------------- managers
 
     /// <summary>
     /// Requests for the signed-in manager. Super managers see all and may filter by owner; other
@@ -167,6 +92,7 @@ public class MaintenanceController : ControllerBase
             {
                 return BadRequest(new { error = "status must be 'Open', 'InProgress' or 'Resolved'." });
             }
+
             statusFilter = parsed;
         }
 
@@ -176,59 +102,11 @@ public class MaintenanceController : ControllerBase
             return BadRequest(new { error = "sortDir must be 'asc' or 'desc'." });
         }
 
-        if (!TryGetManagerScope(ownerId, out var scopeOwnerId, out var denied)) return denied!;
-
-        var scoped = ScopedRequests(scopeOwnerId, ownerId);
-
-        var open = await scoped.CountAsync(r => r.Status == MaintenanceStatus.Open, cancellationToken);
-        var inProgress = await scoped.CountAsync(r => r.Status == MaintenanceStatus.InProgress, cancellationToken);
-        var resolved = await scoped.CountAsync(r => r.Status == MaintenanceStatus.Resolved, cancellationToken);
-
-        var filtered = statusFilter is null ? scoped : scoped.Where(r => r.Status == statusFilter);
-        var totalCount = statusFilter switch
-        {
-            MaintenanceStatus.Open => open,
-            MaintenanceStatus.InProgress => inProgress,
-            MaintenanceStatus.Resolved => resolved,
-            _ => open + inProgress + resolved
-        };
+        if (!TryGetManagerScope(ownerId, out var scope, out var denied)) return denied!;
 
         var ascending = sortDir is not null && sortDir.Equals("asc", StringComparison.OrdinalIgnoreCase);
-        var ordered = ascending
-            ? filtered.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
-            : filtered.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id);
-
-        var items = await ordered
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .Select(r => new ManagedMaintenanceRequestDto
-            {
-                Id = r.Id,
-                PropertyId = r.PropertyId,
-                OwnerManagerId = r.Property!.OwnerManagerId,
-                PropertyName = r.Property.Name,
-                RoomNumber = r.Unit!.RoomNumber,
-                TenantName = r.User != null ? (r.User.FirstName + " " + r.User.LastName).Trim() : "",
-                PhoneNumber = r.User != null ? r.User.PhoneNumber : "",
-                Email = r.User != null ? r.User.Email : "",
-                Category = r.Category.ToString(),
-                Title = r.Title,
-                Description = r.Description,
-                Status = r.Status.ToString(),
-                CreatedAt = r.CreatedAt,
-                UpdatedAt = r.UpdatedAt,
-                ResolvedAt = r.ResolvedAt
-            })
-            .ToListAsync(cancellationToken);
-
-        return Ok(new ManagedMaintenanceResponseDto
-        {
-            Items = items,
-            Page = page,
-            PageSize = pageSize,
-            TotalCount = totalCount,
-            Summary = new MaintenanceSummaryDto { Open = open, InProgress = inProgress, Resolved = resolved }
-        });
+        var result = await _maintenance.GetManagedAsync(scope!, statusFilter, ascending, page, pageSize, cancellationToken);
+        return Ok(result);
     }
 
     /// <summary>Move a request through Open, InProgress and Resolved.</summary>
@@ -244,30 +122,21 @@ public class MaintenanceController : ControllerBase
             return BadRequest(new { error = "status must be 'Open', 'InProgress' or 'Resolved'." });
         }
 
-        if (!TryGetManagerScope(null, out var scopeOwnerId, out var denied)) return denied!;
+        if (!TryGetManagerScope(null, out var scope, out var denied)) return denied!;
 
-        // Scoped lookup: a manager cannot update (or even detect) requests for other owners' properties.
-        var request = await ScopedRequests(scopeOwnerId, null)
-            .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
-        if (request is null) return NotFound();
-
-        var now = DateTime.UtcNow;
-        request.Status = dto.Status;
-        request.UpdatedAt = now;
-        request.ResolvedAt = dto.Status == MaintenanceStatus.Resolved ? now : null;
-        await _db.SaveChangesAsync(cancellationToken);
-
-        return Ok(new { id = request.Id, status = request.Status.ToString(), updatedAt = request.UpdatedAt });
+        var result = await _maintenance.UpdateStatusAsync(scope!, id, dto.Status, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
     }
-
-    // ---------------------------------------------------------------- helpers
 
     private bool TryGetTenantId(out Guid tenantId) =>
         Guid.TryParse(User.FindFirst("tenantId")?.Value, out tenantId);
 
-    private bool TryGetManagerScope(Guid? requestedOwnerId, out Guid? scopeOwnerId, out IActionResult? denied)
+    private bool TryGetManagerScope(
+        Guid? requestedOwnerId,
+        out ManagerDataScope? scope,
+        out IActionResult? denied)
     {
-        scopeOwnerId = null;
+        scope = null;
         denied = null;
 
         if (!Guid.TryParse(User.FindFirst("managerId")?.Value, out var managerId))
@@ -283,12 +152,7 @@ public class MaintenanceController : ControllerBase
             return false;
         }
 
-        scopeOwnerId = isSuperManager ? null : managerId;
+        scope = new ManagerDataScope(managerId, isSuperManager, requestedOwnerId);
         return true;
     }
-
-    private IQueryable<MaintenanceRequest> ScopedRequests(Guid? scopeOwnerId, Guid? ownerId) =>
-        _db.MaintenanceRequests
-            .Where(r => scopeOwnerId == null || r.Property!.OwnerManagerId == scopeOwnerId)
-            .Where(r => ownerId == null || r.Property!.OwnerManagerId == ownerId);
 }

@@ -1,5 +1,3 @@
-using Microsoft.OpenApi.Any;
-
 namespace CampusHostels.API.Application.DTOs;
 
 public class PaidTenancyDto

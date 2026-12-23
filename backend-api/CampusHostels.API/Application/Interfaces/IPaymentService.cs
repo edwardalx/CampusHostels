@@ -2,6 +2,7 @@ using CampusHostels.API.Application.DTOs;
 using CampusHostels.API.Domain.Entities;
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace CampusHostels.API.Application.Interfaces;
@@ -26,4 +27,7 @@ public interface IPaymentService
 
     /// <summary>Get a payment by tenantId.</summary>
     Task<IEnumerable<PaymentDto>> GetPaymentsByTenantAsync(Guid tenantId);
+
+    Task<bool> TenantOwnsTenancyAsync(int tenancyId, Guid tenantId, CancellationToken cancellationToken = default);
+    Task<Guid?> GetPaymentTenantIdAsync(string reference, CancellationToken cancellationToken = default);
 }

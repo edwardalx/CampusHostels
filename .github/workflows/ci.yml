@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.101
+      - name: Build API
+        run: dotnet build backend-api/CampusHostels.API/CampusHostels.API.csproj --configuration Release
+      - name: Run infrastructure and application tests
+        run: dotnet test backend-api/tests/CampusHostels.Infrastructure.Tests/CampusHostels.Infrastructure.Tests.csproj --configuration Release
+      - name: Run API integration tests
+        run: dotnet test backend-api/tests/CampusHostels.Api.IntegrationTests/CampusHostels.Api.IntegrationTests.csproj --configuration Release
+
+  frontend-customer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/campushostel-fe/package-lock.json
+      - name: Install dependencies
+        working-directory: frontend/campushostel-fe
+        run: npm ci
+      - name: Lint
+        working-directory: frontend/campushostel-fe
+        run: npm run lint
+      - name: Build
+        working-directory: frontend/campushostel-fe
+        run: npm run build
+
+  frontend-admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/campushostel-admin/pnpm-lock.yaml
+      - name: Install dependencies
+        working-directory: frontend/campushostel-admin
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        working-directory: frontend/campushostel-admin
+        run: pnpm run lint
+      - name: Build
+        working-directory: frontend/campushostel-admin
+        run: pnpm run build

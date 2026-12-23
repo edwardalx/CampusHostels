@@ -44,16 +44,7 @@ public class PaymentServiceTests
     {
         var context = CreateInMemoryContext();
         var service = CreateService(context);
-
-        var tenancy = new TenancyAgreement
-        {
-            UnitId = 1,
-            TenantId = Guid.NewGuid(),
-            ContractStartDate = DateTime.UtcNow.AddDays(-10),
-            ContractDurationMonths = 1
-        };
-        context.TenancyAgreements.Add(tenancy);
-        await context.SaveChangesAsync();
+        var tenancy = await SeedValidTenancyAsync(context);
 
         var (reference, authUrl) = await service.InitializePaymentAsync(tenancy.Id, 500m);
 
@@ -82,16 +73,7 @@ public class PaymentServiceTests
     {
         var context = CreateInMemoryContext();
         var service = CreateService(context);
-
-        var tenancy = new TenancyAgreement
-        {
-            UnitId = 1,
-            TenantId = Guid.NewGuid(),
-            ContractStartDate = DateTime.UtcNow.AddDays(-10),
-            ContractDurationMonths = 1
-        };
-        context.TenancyAgreements.Add(tenancy);
-        await context.SaveChangesAsync();
+        var tenancy = await SeedValidTenancyAsync(context);
 
         var (reference, _) = await service.InitializePaymentAsync(tenancy.Id, 500m);
         var verified = await service.VerifyPaymentAsync(reference);
@@ -112,16 +94,7 @@ public class PaymentServiceTests
     {
         var context = CreateInMemoryContext();
         var service = CreateService(context);
-
-        var tenancy = new TenancyAgreement
-        {
-            UnitId = 1,
-            TenantId = Guid.NewGuid(),
-            ContractStartDate = DateTime.UtcNow.AddDays(-10),
-            ContractDurationMonths = 1
-        };
-        context.TenancyAgreements.Add(tenancy);
-        await context.SaveChangesAsync();
+        var tenancy = await SeedValidTenancyAsync(context);
 
         await service.InitializePaymentAsync(tenancy.Id, 250m);
         await service.InitializePaymentAsync(tenancy.Id, 250m);
@@ -130,6 +103,48 @@ public class PaymentServiceTests
 
         Assert.NotNull(payments);
         Assert.Equal(2, payments.Count());
+    }
+
+    private static async Task<TenancyAgreement> SeedValidTenancyAsync(ApplicationDbContext context)
+    {
+        var tenantId = Guid.NewGuid();
+        var user = new User
+        {
+            TenantId = tenantId,
+            PhoneNumber = "0000000000",
+            FirstName = "Test",
+            LastName = "Tenant",
+            Email = "noreply@campushostels.local",
+            PasswordHash = "not-a-real-password-hash",
+            IsActive = true
+        };
+        var property = new Property { Name = $"Payment Test Property {Guid.NewGuid():N}", Location = "Accra" };
+        context.Users.Add(user);
+        context.Properties.Add(property);
+        await context.SaveChangesAsync();
+
+        var unit = new Unit
+        {
+            PropertyId = property.Id,
+            Floor = 1,
+            RoomNumber = "A1",
+            MaxNoOfPeople = 2,
+            Cost = 500m
+        };
+        context.Units.Add(unit);
+        await context.SaveChangesAsync();
+
+        var tenancy = new TenancyAgreement
+        {
+            UnitId = unit.Id,
+            PropertyId = property.Id,
+            TenantId = tenantId,
+            ContractStartDate = DateTime.UtcNow.AddDays(-10),
+            ContractDurationMonths = 1
+        };
+        context.TenancyAgreements.Add(tenancy);
+        await context.SaveChangesAsync();
+        return tenancy;
     }
 }
 

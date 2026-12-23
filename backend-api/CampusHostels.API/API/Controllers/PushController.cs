@@ -1,9 +1,6 @@
 using CampusHostels.API.Application.Interfaces;
-using CampusHostels.API.Domain.Entities;
-using CampusHostels.API.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace CampusHostels.API.API.Controllers;
 
@@ -16,12 +13,12 @@ public class PushController : ControllerBase
     private const int MaxSubscriptionsPerManager = 10;
     private const int MaxFieldLength = 2048;
 
-    private readonly ApplicationDbContext _db;
+    private readonly IManagerPushSubscriptionService _subscriptions;
     private readonly IPushNotificationService _push;
 
-    public PushController(ApplicationDbContext db, IPushNotificationService push)
+    public PushController(IManagerPushSubscriptionService subscriptions, IPushNotificationService push)
     {
-        _db = db;
+        _subscriptions = subscriptions;
         _push = push;
     }
 
@@ -56,33 +53,12 @@ public class PushController : ControllerBase
             return BadRequest(new { error = "Invalid push subscription." });
         }
 
-        // A device is identified by its endpoint; re-subscribing (or another manager signing in on
-        // the same browser) takes the existing row over rather than duplicating it.
-        var existing = await _db.ManagerPushSubscriptions.FirstOrDefaultAsync(s => s.Endpoint == dto.Endpoint, cancellationToken);
-        if (existing != null)
+        var saved = await _subscriptions.SubscribeAsync(managerId, dto.Endpoint, dto.P256dh, dto.Auth, cancellationToken);
+        if (!saved)
         {
-            existing.ManagerId = managerId;
-            existing.P256dh = dto.P256dh;
-            existing.Auth = dto.Auth;
-        }
-        else
-        {
-            var count = await _db.ManagerPushSubscriptions.CountAsync(s => s.ManagerId == managerId, cancellationToken);
-            if (count >= MaxSubscriptionsPerManager)
-            {
-                return BadRequest(new { error = $"You can register at most {MaxSubscriptionsPerManager} devices." });
-            }
-
-            _db.ManagerPushSubscriptions.Add(new ManagerPushSubscription
-            {
-                ManagerId = managerId,
-                Endpoint = dto.Endpoint,
-                P256dh = dto.P256dh,
-                Auth = dto.Auth
-            });
+            return BadRequest(new { error = $"You can register at most {MaxSubscriptionsPerManager} devices." });
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
         return NoContent();
     }
 
@@ -102,9 +78,7 @@ public class PushController : ControllerBase
     {
         if (!Guid.TryParse(User.FindFirst("managerId")?.Value, out var managerId)) return Unauthorized();
 
-        await _db.ManagerPushSubscriptions
-            .Where(s => s.ManagerId == managerId && s.Endpoint == dto.Endpoint)
-            .ExecuteDeleteAsync(cancellationToken);
+        await _subscriptions.UnsubscribeAsync(managerId, dto.Endpoint, cancellationToken);
         return NoContent();
     }
 }

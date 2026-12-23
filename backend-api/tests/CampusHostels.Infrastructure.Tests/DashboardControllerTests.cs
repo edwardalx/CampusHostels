@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CampusHostels.API.API.Controllers;
 using CampusHostels.API.Application.DTOs;
+using CampusHostels.API.Application.Services;
 using CampusHostels.API.Domain.Entities;
 using CampusHostels.API.Infrastructure.Data;
 using Microsoft.AspNetCore.Http;
@@ -132,7 +133,7 @@ public class DashboardControllerTests
 
         await db.SaveChangesAsync();
 
-        var controller = new DashboardController(db)
+        var controller = new DashboardController(new DashboardService(db))
         {
             ControllerContext = new ControllerContext
             {

@@ -5,6 +5,7 @@ using CampusHostels.API.Domain.Entities;
 using CampusHostels.API.Infrastructure.Repositories;
 using CampusHostels.API.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace CampusHostels.API.Application.Services;
@@ -115,6 +116,13 @@ public class TenancyService : ITenancyService
         }).ToList();
 
         return dtos;
+    }
+
+    public Task<bool> TenantOwnsTenancyAsync(int tenancyId, Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        return _db.TenancyAgreements
+            .AsNoTracking()
+            .AnyAsync(tenancy => tenancy.Id == tenancyId && tenancy.TenantId == tenantId, cancellationToken);
     }
 
 }

@@ -3,7 +3,7 @@
 # ----------------------------
 # Build stage
 # ----------------------------
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Copy the csproj and restore dependencies
@@ -19,7 +19,7 @@ RUN dotnet publish ./CampusHostels.API/CampusHostels.API.csproj -c Release -o /a
 # ----------------------------
 # Runtime stage
 # ----------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 COPY --from=build /app ./
 
