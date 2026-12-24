@@ -62,12 +62,16 @@ public sealed class AuthAuditApiTests(CampusHostelsApiFactory factory) : IClassF
             phoneNumber = "+1 555 0101",
             password
         };
+        client.DefaultRequestHeaders.Add(
+            "X-Forwarded-For",
+            "192.0.2.99, 203.0.113.42, 198.51.100.24");
         var failedCustomerLogin = await client.PostAsJsonAsync("/api/accounts/login", new
         {
             customerLogin.email,
             customerLogin.phoneNumber,
             password = "incorrect-password"
         });
+        client.DefaultRequestHeaders.Remove("X-Forwarded-For");
         Assert.True(
             failedCustomerLogin.StatusCode == HttpStatusCode.Unauthorized,
             await failedCustomerLogin.Content.ReadAsStringAsync());
@@ -132,6 +136,7 @@ public sealed class AuthAuditApiTests(CampusHostelsApiFactory factory) : IClassF
         Assert.Single(customerAuditPage.Events);
         Assert.Equal("Failure", customerAuditPage.Events[0].Outcome);
         Assert.Equal("Password", customerAuditPage.Events[0].Method);
+        Assert.Equal("203.0.113.42", customerAuditPage.Events[0].IpAddress);
 
         var customerLogoutFailures = await client.GetAsync("/api/auth-audit/customers?action=Logout&outcome=Failure");
         Assert.Equal(HttpStatusCode.OK, customerLogoutFailures.StatusCode);

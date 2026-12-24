@@ -10,6 +10,7 @@ using CampusHostels.API.Infrastructure.Data;
 using CampusHostels.API.Infrastructure.Repositories;
 using FluentValidation;
 using FluentValidation.AspNetCore;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using DotNetEnv;
 using Serilog;
@@ -22,6 +23,18 @@ Env.Load();
 
 // Add to configuration builder (this will include all env vars including those from .env)
 builder.Configuration.AddEnvironmentVariables();
+
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        // Production traffic is expected through the host proxy and Docker Nginx.
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+        options.ForwardLimit = 2;
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+    });
+}
 
 // Secrets are never committed: they come from environment variables or the git-ignored .env file.
 // Refuse to start without them (and without a strong signing key) rather than falling back to
@@ -284,6 +297,8 @@ builder.Host.UseSerilog((context, configuration) =>
 #endregion
 
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 #region Run hangfire backgrond job
 if (!app.Environment.IsEnvironment("Testing"))
