@@ -152,7 +152,7 @@ export default function HomePage() {
           subtitle="Browse verified hostels and co-living spaces near campus."
         />
 
-        <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-14 lg:px-8">
+        <section id="available-properties" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-8 sm:px-6 sm:py-14 lg:px-8">
           <div className="mb-5 flex items-end justify-between gap-3 sm:mb-8">
             <h2 className="text-xl font-extrabold tracking-tight text-ink sm:text-3xl">
               Available properties

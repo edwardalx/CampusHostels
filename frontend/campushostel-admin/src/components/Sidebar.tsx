@@ -52,7 +52,7 @@ export function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="brand-block">
-        <div className="brand-mark">CH</div>
+        <img src="/rentin-mark.svg" alt="" className="brand-mark" />
         <div>
           <p className="eyebrow">Operations</p>
           <h2>CampusHostels</h2>

@@ -24,12 +24,9 @@
 .brand-mark {
   width: 42px;
   height: 42px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  background: linear-gradient(135deg, #14b8a6, #2dd4bf);
-  color: white;
+  border-radius: 13px;
+  flex: 0 0 auto;
+  object-fit: contain;
 }
 
 .brand-block h2 {

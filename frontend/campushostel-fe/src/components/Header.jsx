@@ -35,10 +35,8 @@ export default function Header() {
   return (
     <header className="sticky top-0 z-40 bg-ink text-white pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6 md:h-16 lg:px-8">
-        <Link to="/" aria-label="Rentin home" className="shrink-0">
-          <span className="text-2xl font-extrabold tracking-tight">
-            Rent<span className="text-primary-orange">in</span>
-          </span>
+        <Link to="/" aria-label="RentIn home" className="shrink-0">
+          <img src="/rentin-logo.svg" alt="RentIn" className="h-10 w-auto sm:h-11" />
         </Link>
 
         {/* Desktop navigation */}
