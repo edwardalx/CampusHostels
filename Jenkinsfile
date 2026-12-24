@@ -151,7 +151,7 @@ pipeline {
                                     echo "Production storage paths in .env.prod do not match the guarded mount paths." >&2
                                     exit 1
                                 fi
-                                if grep -Eq '^(POSTGRES_PASSWORD|JwtSettings__SecretKey|DJANGO_SECRET_KEY)=CHANGE_ME' "${env.DEPLOY_ENV_FILE}"; then
+                                if grep -Eq "^(POSTGRES_PASSWORD|JwtSettings__SecretKey|DJANGO_SECRET_KEY)=CHANGE_ME" "${env.DEPLOY_ENV_FILE}"; then
                                     echo "Replace the production secret placeholders in .env.prod before deploying." >&2
                                     exit 1
                                 fi
