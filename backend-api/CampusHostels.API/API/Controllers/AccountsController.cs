@@ -81,10 +81,13 @@ public class AccountsController : ControllerBase
                 //     $"<p>Hello {response.FirstName}, you have successfully logged in to RentIn App at {DateTime.UtcNow} UTC.</p>"
                 // );
                 var html = await System.IO.File.ReadAllTextAsync("Templates/LoginNotification.html");
-                var resetPasswordUrl = $"{_configuration["App:BaseUrl"]}/request/password-reset";
-                html = html.Replace("{{FirstName}}", response.FirstName)
+                var baseUrl = (_configuration["App:BaseUrl"] ?? string.Empty).TrimEnd('/');
+                var resetPasswordUrl = $"{baseUrl}/request/password-reset";
+                var logoUrl = $"{baseUrl}/favicon-v2.svg";
+                html = html.Replace("{{FirstName}}", System.Net.WebUtility.HtmlEncode(response.FirstName))
                            .Replace("{{LoginTime}}", DateTime.UtcNow.ToString("f"))
-                           .Replace("{{ResetPasswordUrl}}", resetPasswordUrl);
+                           .Replace("{{ResetPasswordUrl}}", System.Net.WebUtility.HtmlEncode(resetPasswordUrl))
+                           .Replace("{{LogoUrl}}", System.Net.WebUtility.HtmlEncode(logoUrl));
                 await _emailSender.SendEmailAsync(
                     response.Email,
                     "Login Notification",
