@@ -275,18 +275,21 @@ builder.Services.AddAuthorization(CampusHostels.API.API.Extensions.Authorization
 
 
 #region CORS
+var configuredCorsOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>();
+var corsOrigins = configuredCorsOrigins is { Length: > 0 }
+    ? configuredCorsOrigins
+    : [
+        "http://localhost:5000",
+        "https://localhost:5000",
+        "http://localhost:5173",      // React dev server (campushostel-fe)
+        "http://localhost:5174",      // React dev server (campushostel-admin)
+        "https://campushostels.duckdns.org"
+    ];
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowReactApp", policy =>
     {
-        policy.WithOrigins(
-                "http://localhost:5000",
-                "https://localhost:5000",
-                "http://your-frontend-domain.com",
-                "https://campushostels.duckdns.org/",
-                "http://localhost:5173",      // React dev server (campushostel-fe)
-                "http://localhost:5174",      // React dev server (campushostel-admin)
-                "https://campushostels.duckdns.org") // Production fro
+        policy.WithOrigins(corsOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();

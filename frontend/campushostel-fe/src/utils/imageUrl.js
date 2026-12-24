@@ -3,7 +3,7 @@
 // bare "/campus-hostels/<category>/<file>" paths. Re-base them on this
 // environment's image host so they resolve wherever the app is running.
 const imageBaseUrl = (
-  import.meta.env.VITE_IMAGE_BASE_URL ?? "https://campushostels.duckdns.org/image-service"
+  import.meta.env.VITE_IMAGE_BASE_URL || "https://campushostels.duckdns.org/image-service"
 ).replace(/\/$/, "");
 
 const storagePrefix = "/campus-hostels/";
