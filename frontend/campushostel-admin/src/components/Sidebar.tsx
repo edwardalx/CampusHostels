@@ -6,23 +6,24 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { PushToggle } from './PushToggle'
 import { disablePush } from '../services/pushService'
 import { getAlertCounts, startAlertPolling, subscribeToAlerts } from '../services/alertsStore'
+import { AdminIcon, type AdminIconName } from './AdminIcon'
 
 interface NavItem {
   label: string
-  icon: string
+  icon: AdminIconName
   path?: string
   requiredFunction?: FunctionTypeValue
 }
 
 const navItems: NavItem[] = [
-  { label: 'Overview', icon: '🏠', path: '/' },
-  { label: 'Properties', icon: '🏢', path: '/properties', requiredFunction: FunctionType.ManageProperties },
-  { label: 'Tenants', icon: '👥', path: '/tenants', requiredFunction: FunctionType.ManageUsers },
-  { label: 'Payments', icon: '💳', path: '/payments' },
-  { label: 'Maintenance', icon: '🛠️', path: '/maintenance' },
-  { label: 'Reports', icon: '📊', path: '/reports' },
-  { label: 'Customer access log', icon: '🔐', path: '/audit/customers', requiredFunction: FunctionType.ViewAuthAudit },
-  { label: 'Manager access log', icon: '🛡️', path: '/audit/managers', requiredFunction: FunctionType.ViewAuthAudit },
+  { label: 'Overview', icon: 'overview', path: '/' },
+  { label: 'Properties', icon: 'building', path: '/properties', requiredFunction: FunctionType.ManageProperties },
+  { label: 'Tenants', icon: 'users', path: '/tenants', requiredFunction: FunctionType.ManageUsers },
+  { label: 'Payments', icon: 'payment', path: '/payments' },
+  { label: 'Maintenance', icon: 'tools', path: '/maintenance' },
+  { label: 'Reports', icon: 'chart', path: '/reports' },
+  { label: 'Customer access log', icon: 'log', path: '/audit/customers', requiredFunction: FunctionType.ViewAuthAudit },
+  { label: 'Manager access log', icon: 'document', path: '/audit/managers', requiredFunction: FunctionType.ViewAuthAudit },
 ]
 
 export function Sidebar() {
@@ -59,15 +60,16 @@ export function Sidebar() {
         </div>
       </div>
 
-      <nav className="nav">
+      <nav className="nav" aria-label="Operations navigation">
         {visibleNavItems.map((item) => (
           <button
             key={item.label}
             className={`nav-item${item.path === location.pathname ? ' active' : ''}${item.path ? '' : ' nav-item-soon'}`}
             onClick={() => item.path && navigate(item.path)}
             type="button"
+            aria-current={item.path === location.pathname ? 'page' : undefined}
           >
-            <span aria-hidden="true" className="nav-icon">{item.icon}</span>
+            <span aria-hidden="true" className="nav-icon"><AdminIcon name={item.icon} /></span>
             <span className="nav-label">{item.label}</span>
             {badgeFor(item.label) > 0 && (
               <span aria-label={`${badgeFor(item.label)} new`} className="nav-badge">

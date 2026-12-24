@@ -14,7 +14,7 @@ export function OccupancyChart({ data }: OccupancyChartProps) {
           <p className="eyebrow">Performance</p>
           <h3>Occupancy trend</h3>
         </div>
-        <span className="secondary-button">Yearly since 2025</span>
+        <span className="chart-period">Yearly since 2025</span>
       </div>
 
       {data.length > 0 ? (
