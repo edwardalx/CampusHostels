@@ -13,6 +13,7 @@ public interface IManagerService
     Task<bool> IsActiveManagerAsync(Guid managerId);
     Task<bool> CanManagePropertiesAsync(Guid managerId);
     Task<bool> CanManageUsersAsync(Guid managerId);
+    Task<bool> CanViewAuthAuditAsync(Guid managerId, CancellationToken cancellationToken);
     Task<ManagerProfileDto> UpdateManagerAsync(Guid managerId, ManagerUpdateDto dto);
     /// <summary>Changes the password and returns a fresh token (without the must-change flag).</summary>
     Task<(string Token, DateTime Expires)> ChangePasswordAsync(Guid managerId, ManagerChangePasswordDto dto);

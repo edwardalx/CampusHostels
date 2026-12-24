@@ -36,7 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     fetchCurrentManager()
       .then(setManager)
       .catch(() => {
-        logoutManager()
+        void logoutManager()
         setManager(null)
       })
       .finally(() => setIsLoading(false))
@@ -49,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout() {
-    logoutManager()
+    void logoutManager()
     setManager(null)
   }
 

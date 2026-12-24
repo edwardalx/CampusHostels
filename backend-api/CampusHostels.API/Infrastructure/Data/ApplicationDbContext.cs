@@ -21,6 +21,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<Rating> Ratings { get; set; }
     public DbSet<MaintenanceRequest> MaintenanceRequests { get; set; }
     public DbSet<ManagerPushSubscription> ManagerPushSubscriptions { get; set; }
+    public DbSet<AuthAuditEvent> AuthAuditEvents { get; set; }
     // public DbSet<Review> Reviews { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -109,6 +110,20 @@ public class ApplicationDbContext : DbContext
             entity.Property(e => e.Auth).HasMaxLength(64).IsRequired();
             entity.HasIndex(e => e.Endpoint).IsUnique();
             entity.HasIndex(e => e.ManagerId);
+        });
+
+        modelBuilder.Entity<AuthAuditEvent>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ActorType).HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.Property(e => e.Action).HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.Property(e => e.Outcome).HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.Property(e => e.Method).HasConversion<string>().HasMaxLength(30).IsRequired();
+            entity.Property(e => e.LoginIdentifier).HasMaxLength(254);
+            entity.Property(e => e.FailureCode).HasMaxLength(64);
+            entity.Property(e => e.IpAddress).HasMaxLength(64);
+            entity.Property(e => e.UserAgent).HasMaxLength(512);
+            entity.HasIndex(e => new { e.ActorType, e.OccurredAt });
         });
 
         // MaintenanceRequest configuration

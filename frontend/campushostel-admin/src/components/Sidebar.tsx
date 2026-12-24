@@ -21,6 +21,8 @@ const navItems: NavItem[] = [
   { label: 'Payments', icon: '💳', path: '/payments' },
   { label: 'Maintenance', icon: '🛠️', path: '/maintenance' },
   { label: 'Reports', icon: '📊', path: '/reports' },
+  { label: 'Customer access log', icon: '🔐', path: '/audit/customers', requiredFunction: FunctionType.ViewAuthAudit },
+  { label: 'Manager access log', icon: '🛡️', path: '/audit/managers', requiredFunction: FunctionType.ViewAuthAudit },
 ]
 
 export function Sidebar() {

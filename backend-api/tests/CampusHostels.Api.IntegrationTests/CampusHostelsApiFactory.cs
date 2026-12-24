@@ -1,12 +1,16 @@
 using System;
 using System.Net.Http;
 using System.Threading.Tasks;
+using CampusHostels.API.Application.DTOs;
+using CampusHostels.API.Application.Interfaces;
 using CampusHostels.API.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace CampusHostels.Api.IntegrationTests;
@@ -32,6 +36,13 @@ public sealed class CampusHostelsApiFactory : IAsyncLifetime
             builder.UseEnvironment("Testing");
             builder.UseSetting("JwtSettings:SecretKey", "integration-test-only-signing-key-not-for-use");
             builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IWhatsAppService>();
+                services.AddSingleton<IWhatsAppService, TestWhatsAppService>();
+                services.RemoveAll<IEmailSender>();
+                services.AddSingleton<IEmailSender, TestEmailSender>();
+            });
         });
     }
 
@@ -52,5 +63,21 @@ public sealed class CampusHostelsApiFactory : IAsyncLifetime
     {
         await _factory.DisposeAsync();
         await _databaseConnection.DisposeAsync();
+    }
+}
+
+internal sealed class TestWhatsAppService : IWhatsAppService
+{
+    public Task<WhatsAppSendResult> SendTextMessageAsync(string to, string message)
+    {
+        throw new InvalidOperationException("Unexpected WhatsApp call in API integration tests.");
+    }
+}
+
+internal sealed class TestEmailSender : IEmailSender
+{
+    public Task SendEmailAsync(string to, string subject, string htmlMessage, string display = "Campus Hostels")
+    {
+        return Task.CompletedTask;
     }
 }

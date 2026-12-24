@@ -302,6 +302,16 @@ public class ManagerService : IManagerService
                 function.IsActive && function.Function == FunctionType.ManageUsers)));
     }
 
+    public Task<bool> CanViewAuthAuditAsync(Guid managerId, CancellationToken cancellationToken)
+    {
+        return _db.Managers.AnyAsync(manager =>
+            manager.ManagerId == managerId &&
+            manager.IsActive &&
+            (manager.Tier == ManagerTier.Super || manager.Functions.Any(function =>
+                function.IsActive && function.Function == FunctionType.ViewAuthAudit)),
+            cancellationToken);
+    }
+
     public async Task<ManagerProfileDto> UpdateManagerAsync(Guid managerId, ManagerUpdateDto dto)
     {
         var manager = await _db.Managers

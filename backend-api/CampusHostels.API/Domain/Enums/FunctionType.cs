@@ -6,5 +6,6 @@ public enum FunctionType
     ManageManagers = 1,
     ManageUsers = 2,
     ViewReports = 3,
-    ManageProperties = 4
+    ManageProperties = 4,
+    ViewAuthAudit = 5
 }

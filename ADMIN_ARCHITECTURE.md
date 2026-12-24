@@ -344,6 +344,12 @@ State explicitly whether admin users share the same identity system as public us
 
 Roles and permissions are currently listed separately with no mapping between them. Before Phase 3 (Support/Settings), define an explicit role-to-permission matrix so access decisions (e.g. who can approve a tenancy) are enforced consistently in code rather than decided ad hoc.
 
+## Authentication Audit
+
+The admin app has separate customer and manager access-log views. Both are protected by the `ViewAuthAudit` manager function; Super Managers can grant that function from manager creation or editing. The API records password and Google login outcomes and server-observed logout requests, including timestamps, attempted identifiers, methods, IP addresses, and user agents. Passwords and tokens are never written to audit records. Events are automatically deleted after 90 days.
+
+The audit API is available at `GET /api/auth-audit/customers` and `GET /api/auth-audit/managers`; both endpoints support pagination and optional action/outcome filters.
+
 ---
 
 ## Final Recommendation

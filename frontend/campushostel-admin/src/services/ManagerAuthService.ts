@@ -74,9 +74,26 @@ export async function changeManagerPassword(payload: ManagerPasswordChangePayloa
   }
 }
 
-export function logoutManager() {
+export function logoutManager(): Promise<void> {
+  const token = getStoredManagerToken()
   localStorage.removeItem('managerToken')
   localStorage.removeItem('manager')
+
+  if (!token) return Promise.resolve()
+
+  return fetch(`${baseUrl}/logout`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    keepalive: true,
+  })
+    .then((response) => {
+      if (!response.ok) {
+        console.error(`Manager logout audit request failed with status ${response.status}`)
+      }
+    })
+    .catch((error: unknown) => {
+      console.error('Unable to send manager logout audit request', error)
+    })
 }
 
 export function getStoredManagerToken(): string | null {

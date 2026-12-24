@@ -9,6 +9,7 @@ const functionOptions: { label: string; value: FunctionTypeValue }[] = [
   { label: 'Manage users', value: FunctionType.ManageUsers },
   { label: 'View reports', value: FunctionType.ViewReports },
   { label: 'Manage properties', value: FunctionType.ManageProperties },
+  { label: 'View authentication audit', value: FunctionType.ViewAuthAudit },
 ]
 
 export function CreateManagerPage() {

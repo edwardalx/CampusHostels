@@ -4,3 +4,22 @@ GET {{CampusHostels.API_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+@customerToken = paste-customer-token-here
+@managerToken = paste-manager-token-here
+
+### Record customer logout
+POST {{CampusHostels.API_HostAddress}}/api/accounts/logout
+Authorization: Bearer {{customerToken}}
+
+### Record manager logout
+POST {{CampusHostels.API_HostAddress}}/api/managers/logout
+Authorization: Bearer {{managerToken}}
+
+### View customer authentication events (requires ViewAuthAudit)
+GET {{CampusHostels.API_HostAddress}}/api/auth-audit/customers?page=1&pageSize=50
+Authorization: Bearer {{managerToken}}
+
+### View manager authentication events (requires ViewAuthAudit)
+GET {{CampusHostels.API_HostAddress}}/api/auth-audit/managers?page=1&pageSize=50
+Authorization: Bearer {{managerToken}}

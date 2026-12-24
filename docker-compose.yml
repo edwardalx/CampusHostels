@@ -49,6 +49,7 @@ services:
       - -c
       - >-
         set -eu;
+        dotnet restore CampusHostels.API.csproj --force;
         dotnet tool install --tool-path /tmp/tools dotnet-ef --version 11.0.1;
         exec /tmp/tools/dotnet-ef database update --project CampusHostels.API.csproj --context ApplicationDbContext
     depends_on:

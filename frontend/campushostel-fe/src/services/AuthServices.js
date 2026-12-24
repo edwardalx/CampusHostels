@@ -26,10 +26,27 @@ export const LoginApi = async ({ loginData }) => {
   return data;
 };
 
-export const LogoutApi = async () => {
+export const LogoutApi = () => {
+  const token = localStorage.getItem("token");
   localStorage.removeItem("token");
   localStorage.removeItem("user");
   localStorage.removeItem("expires");
+
+  if (!token) return Promise.resolve();
+
+  return fetch(`${baseUrl}/logout`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    keepalive: true,
+  })
+    .then((response) => {
+      if (!response.ok) {
+        console.error(`Customer logout audit request failed with status ${response.status}`);
+      }
+    })
+    .catch((error) => {
+      console.error("Unable to send customer logout audit request", error);
+    });
 };
 
 export const RegisterApi = async (regData) => {

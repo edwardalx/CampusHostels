@@ -1,9 +1,10 @@
 using CampusHostels.API.API.Extensions;
 using CampusHostels.API.Application.DTOs;
 using CampusHostels.API.Application.Interfaces;
-using CampusHostels.API.Application.Services;
+using CampusHostels.API.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace CampusHostels.API.API.Controllers;
 
@@ -13,18 +14,24 @@ public class AccountsController : ControllerBase
 {
     private readonly IAccountService _accountService;
     private readonly IWhatsAppService _whatsAppService;
-    private readonly EmailService _emailService;
     private readonly IEmailSender _emailSender;
     private readonly IPasswordResetService _passwordResetService;
+    private readonly IAuthAuditService _authAuditService;
     IConfiguration _configuration;
 
-    public AccountsController(IAccountService accountService, IWhatsAppService whatsAppService, EmailService emailService, IEmailSender emailSender, IPasswordResetService passwordResetService, IConfiguration config)
+    public AccountsController(
+        IAccountService accountService,
+        IWhatsAppService whatsAppService,
+        IEmailSender emailSender,
+        IPasswordResetService passwordResetService,
+        IAuthAuditService authAuditService,
+        IConfiguration config)
     {
         _accountService = accountService;
         _whatsAppService = whatsAppService;
-        _emailService = emailService;
         _emailSender = emailSender;
         _passwordResetService = passwordResetService;
+        _authAuditService = authAuditService;
         _configuration = config;
     }
 
@@ -43,11 +50,22 @@ public class AccountsController : ControllerBase
     }
 
     [HttpPost("login")]
-    public async Task<IActionResult> Login([FromBody] LoginDto dto)
+    public async Task<IActionResult> Login([FromBody] LoginDto dto, CancellationToken cancellationToken)
     {
+        var loginIdentifier = string.IsNullOrWhiteSpace(dto.Email) ? dto.PhoneNumber : dto.Email;
         try
         {
             var response = await _accountService.LoginAsync(dto);
+            await _authAuditService.RecordAsync(
+                HttpContext.CreateAuthAuditRecord(
+                    AuthAuditActorType.Customer,
+                    response.TenantId,
+                    loginIdentifier,
+                    AuthAuditAction.Login,
+                    AuthAuditOutcome.Success,
+                    AuthAuditMethod.Password),
+                cancellationToken);
+
             if (dto.PhoneNumber == response.PhoneNumber)
             {
                 await _whatsAppService.SendTextMessageAsync(
@@ -78,26 +96,113 @@ public class AccountsController : ControllerBase
         }
         catch (UnauthorizedAccessException ex)
         {
+            await _authAuditService.RecordAsync(
+                HttpContext.CreateAuthAuditRecord(
+                    AuthAuditActorType.Customer,
+                    null,
+                    loginIdentifier,
+                    AuthAuditAction.Login,
+                    AuthAuditOutcome.Failure,
+                    AuthAuditMethod.Password,
+                    "invalid_credentials_or_account"),
+                cancellationToken);
             return Unauthorized(new { error = ex.Message });
         }
     }
     [HttpPost("google-login")]
-    public async Task<IActionResult> GoogleLogin([FromBody] GoogleAuthDto dto)
+    public async Task<IActionResult> GoogleLogin([FromBody] GoogleAuthDto dto, CancellationToken cancellationToken)
     {
         try
         {
             var result = await _accountService.GoogleLoginAsync(dto.IdToken);
+            await _authAuditService.RecordAsync(
+                HttpContext.CreateAuthAuditRecord(
+                    AuthAuditActorType.Customer,
+                    result.TenantId,
+                    result.Email,
+                    AuthAuditAction.Login,
+                    AuthAuditOutcome.Success,
+                    AuthAuditMethod.Google),
+                cancellationToken);
             return Ok(result);
         }
         catch (UnauthorizedAccessException ex)
         {
+            await _authAuditService.RecordAsync(
+                HttpContext.CreateAuthAuditRecord(
+                    AuthAuditActorType.Customer,
+                    null,
+                    null,
+                    AuthAuditAction.Login,
+                    AuthAuditOutcome.Failure,
+                    AuthAuditMethod.Google,
+                    "google_authentication_rejected"),
+                cancellationToken);
             return Unauthorized(new { error = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
             // Google sign-in has not been configured (missing client ID) on this server.
+            await _authAuditService.RecordAsync(
+                HttpContext.CreateAuthAuditRecord(
+                    AuthAuditActorType.Customer,
+                    null,
+                    null,
+                    AuthAuditAction.Login,
+                    AuthAuditOutcome.Failure,
+                    AuthAuditMethod.Google,
+                    "google_provider_unavailable"),
+                cancellationToken);
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = ex.Message });
         }
+    }
+
+    /// <summary>Records a customer logout request when a bearer session was supplied.</summary>
+    [AllowAnonymous]
+    [HttpPost("logout")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Logout(CancellationToken cancellationToken)
+    {
+        if (!Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            return NoContent();
+        }
+
+        var actorType = AuthAuditActorType.Customer;
+        Guid? actorId = null;
+        var outcome = AuthAuditOutcome.Failure;
+        var failureCode = "invalid_or_wrong_session";
+        var loginIdentifier = User.FindFirst(ClaimTypes.Email)?.Value;
+
+        if (User.Identity?.IsAuthenticated == true &&
+            !User.HasClaim("scope", "manager") &&
+            User.TryGetTenantId(out var tenantId))
+        {
+            actorType = AuthAuditActorType.Customer;
+            actorId = tenantId;
+            outcome = AuthAuditOutcome.Success;
+            failureCode = null;
+        }
+        else if (User.Identity?.IsAuthenticated == true &&
+                 User.HasClaim("scope", "manager") &&
+                 Guid.TryParse(User.FindFirst("managerId")?.Value, out var managerId))
+        {
+            actorType = AuthAuditActorType.Manager;
+            actorId = managerId;
+        }
+
+        await _authAuditService.RecordAsync(
+            HttpContext.CreateAuthAuditRecord(
+                actorType,
+                actorId,
+                loginIdentifier,
+                AuthAuditAction.Logout,
+                outcome,
+                AuthAuditMethod.BearerToken,
+                failureCode),
+            cancellationToken);
+
+        return NoContent();
     }
 
     [HttpPost("check-email-phone")]

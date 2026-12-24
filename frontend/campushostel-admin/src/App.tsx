@@ -12,6 +12,7 @@ import { TenantsPage } from './components/TenantsPage'
 import { PaymentsPage } from './components/PaymentsPage'
 import { ReportsPage } from './components/ReportsPage'
 import { MaintenancePage } from './components/MaintenancePage'
+import { AuthAuditPage } from './components/AuthAuditPage'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { DashboardProvider } from './context/DashboardContext'
 import { FunctionType } from './type/manager'
@@ -99,6 +100,26 @@ function App() {
           <ProtectedRoute>
             <DashboardProvider>
               <ReportsPage />
+            </DashboardProvider>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/audit/customers"
+        element={
+          <ProtectedRoute requiredFunction={FunctionType.ViewAuthAudit}>
+            <DashboardProvider>
+              <AuthAuditPage actorType="Customer" />
+            </DashboardProvider>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/audit/managers"
+        element={
+          <ProtectedRoute requiredFunction={FunctionType.ViewAuthAudit}>
+            <DashboardProvider>
+              <AuthAuditPage actorType="Manager" />
             </DashboardProvider>
           </ProtectedRoute>
         }

@@ -104,6 +104,7 @@ builder.Services.AddScoped<IEmailSender, SmtpEmailSender>(); // Register IEmailS
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<IReviewRating, ReviewRatingService>();
 builder.Services.AddScoped<IManagerPushSubscriptionService, ManagerPushSubscriptionService>();
+builder.Services.AddScoped<IAuthAuditService, AuthAuditService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IReportsService, ReportsService>();
 builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
@@ -118,6 +119,7 @@ builder.Services.AddScoped<IManagerActivityNotifier, ManagerActivityNotifier>();
 // builder.Services.AddHostedService<MyWorker>();   //uncomment this to get the MyWorker background service running
 if (!builder.Environment.IsEnvironment("Testing"))
 {
+    builder.Services.AddHostedService<AuthAuditRetentionService>();
     builder.Services.AddHangfire(config =>
         config.UsePostgreSqlStorage(options =>
             options.UseNpgsqlConnection(

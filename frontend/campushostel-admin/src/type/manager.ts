@@ -1,4 +1,4 @@
-export type FunctionType = 0 | 1 | 2 | 3 | 4
+export type FunctionType = 0 | 1 | 2 | 3 | 4 | 5
 export type ManagerTier = 'Standard' | 'Super'
 
 export const FunctionType = {
@@ -7,6 +7,7 @@ export const FunctionType = {
   ManageUsers: 2,
   ViewReports: 3,
   ManageProperties: 4,
+  ViewAuthAudit: 5,
 } as const
 
 export interface ManagerAuthResponse {
