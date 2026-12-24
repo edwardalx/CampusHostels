@@ -26,6 +26,17 @@ public class EfPropertyRepository : IPropertyRepository
         return await _db.Properties.AsNoTracking().OrderBy(p => p.Id).ToListAsync();
     }
 
+    public Task<int> CountAsync(CancellationToken cancellationToken = default) =>
+        _db.Properties.AsNoTracking().CountAsync(cancellationToken);
+
+    public async Task<IEnumerable<Property>> GetPageAsync(int skip, int pageSize, CancellationToken cancellationToken = default) =>
+        await _db.Properties
+            .AsNoTracking()
+            .OrderBy(property => property.Id)
+            .Skip(skip)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
     public async Task<IEnumerable<Property>> GetForManagerAsync(Guid? ownerManagerId, CancellationToken cancellationToken = default)
     {
         var query = _db.Properties

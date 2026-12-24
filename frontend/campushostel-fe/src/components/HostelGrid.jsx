@@ -19,6 +19,7 @@ export default function HostelGrid({
   hostels = [],
   isLoading = false,
   isEmpty = false,
+  skeletonCount = 8,
   userLikedHostels = [],
   onCardAction = {
     onLike: () => {},
@@ -29,7 +30,7 @@ export default function HostelGrid({
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 lg:gap-6 xl:grid-cols-4">
-        {[...Array(8)].map((_, i) => (
+        {[...Array(skeletonCount)].map((_, i) => (
           <SkeletonCard key={i} />
         ))}
       </div>

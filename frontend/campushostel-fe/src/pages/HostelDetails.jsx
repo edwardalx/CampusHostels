@@ -19,10 +19,19 @@ import {
 } from "lucide-react";
 import { ReviewHostelPage } from "./ReviewHostelPage";
 import { GetPropertyRatings } from "../services/OtherServices";
+import Pagination from "../components/Pagination";
+import useResponsivePageSize from "../hooks/useResponsivePageSize";
 
 export default function HostelDetails() {
   const [selectedHostel, setSelectedHostel] = useState([]);
   const [units, setUnits] = useState([]);
+  const [unitsLoading, setUnitsLoading] = useState(true);
+  const [unitsError, setUnitsError] = useState("");
+  const [unitPage, setUnitPage] = useState(1);
+  const [unitReloadKey, setUnitReloadKey] = useState(0);
+  const [unitTotalCount, setUnitTotalCount] = useState(0);
+  const [availableUnitCount, setAvailableUnitCount] = useState(0);
+  const unitPageSize = useResponsivePageSize();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [reviews, setReviews] = useState([]);
@@ -47,17 +56,34 @@ export default function HostelDetails() {
   }, [hostelId]);
 
   useEffect(() => {
+    const controller = new AbortController();
     async function fetchUnits() {
+      setUnitsLoading(true);
+      setUnitsError("");
       try {
-        const response = await getUnitsByPropertyId(hostelId);
-        setUnits(response);
+        const response = await getUnitsByPropertyId(hostelId, unitPage, unitPageSize, controller.signal);
+        const items = Array.isArray(response) ? response : response.items ?? [];
+        setUnits(items);
+        setUnitTotalCount(Array.isArray(response) ? items.length : response.totalCount ?? items.length);
+        setAvailableUnitCount(Array.isArray(response)
+          ? items.filter((unit) => unit.availability).length
+          : response.availableCount ?? 0);
       } catch (error) {
-        console.warn("Error fetching hostel units:", error);
-        setError("Failed to load hostel units. Please try again later.");
+        if (error.name !== "AbortError") {
+          console.warn("Error fetching hostel units:", error);
+          setUnitsError("Rooms couldn’t be loaded. Please try again.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setUnitsLoading(false);
       }
     }
     fetchUnits();
-  }, [hostelId]);
+    return () => controller.abort();
+  }, [hostelId, unitPage, unitPageSize, unitReloadKey]);
+
+  useEffect(() => {
+    setUnitPage(1);
+  }, [unitPageSize]);
 
   React.useEffect(() => {
     if (!selectedHostel?.id) return;
@@ -176,7 +202,7 @@ export default function HostelDetails() {
                     )}
                   </div>
                   <div className="inline-block bg-teal-50 text-teal-700 px-4 py-2 rounded-full text-sm font-semibold">
-                    {units?.filter((u) => u.availability).length || 0} rooms
+                    {availableUnitCount} rooms
                     available
                   </div>
                 </div>
@@ -220,19 +246,45 @@ export default function HostelDetails() {
             className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8"
             data-rooms-section
           >
-            <div className="mb-8">
+            <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
+              <div>
               <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
                 Available Rooms
               </h2>
               <p className="text-gray-600">
-                Select a room and proceed to booking
+                {availableUnitCount} available · {unitTotalCount} total. Select a room to continue.
               </p>
+              </div>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 lg:gap-6 xl:grid-cols-4">
-              {units?.map((unit) => (
-                <Tile key={unit.id} hostel={selectedHostel} unit={unit} />
-              ))}
-            </div>
+            {unitsError ? (
+              <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-700">
+                {unitsError}
+                <button type="button" onClick={() => setUnitReloadKey((current) => current + 1)} className="ml-2 font-bold underline underline-offset-2">
+                  Retry
+                </button>
+              </div>
+            ) : unitsLoading ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 lg:gap-6 xl:grid-cols-4">
+                {[...Array(unitPageSize)].map((_, index) => <SkeletonCard key={index} />)}
+              </div>
+            ) : unitTotalCount === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white px-5 py-10 text-center text-secondary-gray">
+                No rooms are listed for this property yet.
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 lg:gap-6 xl:grid-cols-4">
+                  {units.map((unit) => <Tile key={unit.id} hostel={selectedHostel} unit={unit} />)}
+                </div>
+                <Pagination
+                  page={unitPage}
+                  pageSize={unitPageSize}
+                  totalCount={unitTotalCount}
+                  onPageChange={setUnitPage}
+                  label={unitTotalCount === 1 ? "room" : "rooms"}
+                />
+              </>
+            )}
           </section>
 
           {/* Reviews Section */}

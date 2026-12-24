@@ -28,11 +28,18 @@ import { PrivateRoute } from "../components/ProtectedRoute";
 import { Info } from "lucide-react";
 import { AuthContext } from "../zu-store/AuthContextInstance";
 import { useContext } from "react";
+import Pagination from "../components/Pagination";
+import useResponsivePageSize from "../hooks/useResponsivePageSize";
 
 export default function HomePage() {
   const [hostels, setHostels] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isEmpty, setIsEmpty] = useState(false);
+  const [listError, setListError] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
+  const pageSize = useResponsivePageSize();
   const [selectedHostel, setSelectedHostel] = useState(
     JSON.parse(sessionStorage.getItem("storedHostelId")) || null,
   );
@@ -48,23 +55,34 @@ export default function HomePage() {
   const [errorMessage, setErrorMessage] = useState("");
   let links = ["Home", "About", "Contact"];
   const navigate = useNavigate();
-  //fetch hostels once on mount
   useEffect(() => {
+    const controller = new AbortController();
     async function fetchHostels() {
+      setIsLoading(true);
+      setListError("");
       try {
-        const response = await getHostels();
-        setHostels(response);
-        setIsEmpty(response.length === 0);
+        const response = await getHostels(page, pageSize, controller.signal);
+        const items = Array.isArray(response) ? response : response.items ?? [];
+        setHostels(items);
+        setTotalCount(Array.isArray(response) ? items.length : response.totalCount ?? items.length);
+        setIsEmpty(items.length === 0);
       } catch (error) {
-        console.warn("Error fetching hostels:", error);
-        setIsEmpty(true);
+        if (error.name !== "AbortError") {
+          console.warn("Error fetching hostels:", error);
+          setListError("We couldn’t load the hostels right now. Please try again.");
+        }
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     }
     fetchHostels();
     localStorage.removeItem("tenancy");
-  }, []);
+    return () => controller.abort();
+  }, [page, pageSize, reloadKey]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [pageSize]);
 
   useEffect(() => {
     sessionStorage.setItem("showReviewForm", showReviewForm);
@@ -159,10 +177,23 @@ export default function HomePage() {
             </h2>
             {!isLoading && (
               <span className="shrink-0 rounded-full bg-teal-50 px-3 py-1.5 text-xs font-bold text-primary-teal-dark sm:text-sm">
-                {hostels.length} {hostels.length === 1 ? "listing" : "listings"}
+                {totalCount} {totalCount === 1 ? "listing" : "listings"}
               </span>
             )}
           </div>
+
+          {listError && (
+            <div role="alert" className="mb-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+              {listError}
+              <button
+                type="button"
+                onClick={() => setReloadKey((current) => current + 1)}
+                className="ml-2 font-bold underline underline-offset-2"
+              >
+                Retry
+              </button>
+            </div>
+          )}
 
           {!storeUser && errorMessage && (
             <div
@@ -178,7 +209,8 @@ export default function HomePage() {
             <HostelGrid
               hostels={hostels}
               isLoading={isLoading}
-              isEmpty={isEmpty}
+              isEmpty={isEmpty && !listError}
+              skeletonCount={pageSize}
               userLikedHostels={userLikedHostels}
               onCardAction={{
                 onLike: (hostel) => {
@@ -192,10 +224,19 @@ export default function HomePage() {
             />
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 lg:gap-6 xl:grid-cols-4">
-              {[...Array(8)].map((_, i) => (
+              {[...Array(pageSize)].map((_, i) => (
                 <SkeletonCard key={i} />
               ))}
             </div>
+          )}
+          {!isLoading && !listError && !isEmpty && (
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              totalCount={totalCount}
+              onPageChange={setPage}
+              label={totalCount === 1 ? "hostel" : "hostels"}
+            />
           )}
         </section>
 

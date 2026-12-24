@@ -35,6 +35,24 @@ public class EfUnitRepository : IUnitRepository
             .ToListAsync();
     }
 
+    public async Task<IEnumerable<Unit>> GetPageByPropertyIdAsync(int propertyId, int skip, int pageSize, CancellationToken cancellationToken = default)
+    {
+        return await _db.Units
+            .Include(unit => unit.Images)
+            .Where(unit => unit.PropertyId == propertyId)
+            .OrderBy(unit => unit.Id)
+            .Skip(skip)
+            .Take(pageSize)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<int> CountByPropertyIdAsync(int propertyId, CancellationToken cancellationToken = default) =>
+        _db.Units.AsNoTracking().CountAsync(unit => unit.PropertyId == propertyId, cancellationToken);
+
+    public Task<int> CountAvailableByPropertyIdAsync(int propertyId, CancellationToken cancellationToken = default) =>
+        _db.Units.AsNoTracking().CountAsync(unit => unit.PropertyId == propertyId && unit.Availability, cancellationToken);
+
     public async Task <IEnumerable<Unit>> GetAllUnitsAsync()
     {
         return await _db.Units.ToListAsync();

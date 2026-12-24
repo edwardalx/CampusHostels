@@ -22,8 +22,36 @@ public class UnitsController : ControllerBase
 
     // GET api/properties/{propertyId}/units
     [HttpGet]
-    public async Task<IActionResult> GetByProperty(int propertyId)
+    public async Task<IActionResult> GetByProperty(
+        int propertyId,
+        [FromQuery] int? page = null,
+        [FromQuery] int pageSize = 8,
+        CancellationToken cancellationToken = default)
     {
+        if (page is < 1 || pageSize < 1 || pageSize > Paging.MaxPageSize)
+        {
+            return BadRequest(new { error = $"page must be at least 1 and pageSize between 1 and {Paging.MaxPageSize}." });
+        }
+
+        if (page.HasValue)
+        {
+            var totalCount = await _repo.CountByPropertyIdAsync(propertyId, cancellationToken);
+            var availableCount = await _repo.CountAvailableByPropertyIdAsync(propertyId, cancellationToken);
+            var pageItems = await _repo.GetPageByPropertyIdAsync(
+                propertyId,
+                (page.Value - 1) * pageSize,
+                pageSize,
+                cancellationToken);
+            return Ok(new PagedUnitsResponseDto
+            {
+                Items = pageItems.Select(unit => _mapper.Map<UnitDto>(unit)).ToList(),
+                Page = page.Value,
+                PageSize = pageSize,
+                TotalCount = totalCount,
+                AvailableCount = availableCount
+            });
+        }
+
         var items = await _repo.GetByPropertyIdAsync(propertyId);
         return Ok(items.Select(u => _mapper.Map<UnitDto>(u)));
     }

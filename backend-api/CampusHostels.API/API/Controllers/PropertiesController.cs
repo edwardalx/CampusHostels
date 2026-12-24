@@ -29,8 +29,29 @@ public class PropertiesController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll(
+        [FromQuery] int? page = null,
+        [FromQuery] int pageSize = 8,
+        CancellationToken cancellationToken = default)
     {
+        if (page is < 1 || pageSize < 1 || pageSize > Paging.MaxPageSize)
+        {
+            return BadRequest(new { error = $"page must be at least 1 and pageSize between 1 and {Paging.MaxPageSize}." });
+        }
+
+        if (page.HasValue)
+        {
+            var totalCount = await _repo.CountAsync(cancellationToken);
+            var pagedProperties = await _repo.GetPageAsync((page.Value - 1) * pageSize, pageSize, cancellationToken);
+            return Ok(new PagedPropertiesResponseDto
+            {
+                Items = pagedProperties.Select(property => _mapper.Map<PropertyDto>(property)).ToList(),
+                Page = page.Value,
+                PageSize = pageSize,
+                TotalCount = totalCount
+            });
+        }
+
         var items = await _repo.GetAllAsync();
         var dtos = items.Select(p => _mapper.Map<PropertyDto>(p));
         return Ok(dtos);

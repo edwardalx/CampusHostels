@@ -140,14 +140,47 @@ Use production payment credentials separately from UAT/test credentials. Keep pa
 
 Do not automate production deployment in the existing UAT Jenkins stage until the separate project has been validated. Add an explicit production deploy stage or job later, passing the production Compose file and environment file deliberately.
 
-## Phase 7: Backups and operations
+## Phase 7: Separate and harden deployment pipelines
+
+### Current pipeline findings
+
+- GitHub Actions in `.github/workflows/ci.yml` builds and tests the API and frontends; it does not deploy.
+- The current `Jenkinsfile` deploys one Compose project from `main`. It does not distinguish UAT from production.
+- The Jenkins deployment stage pulls the moving `main` branch on the server instead of deploying the exact commit that passed CI. A newer commit could arrive between the CI run and deployment.
+- The remote deployment runs `git stash` followed by `git stash clear`; this can discard server-side changes and should not be part of a production release process.
+- The supplied Jenkins run checked out the intended commit and started the Compose containers, but the separate verification stage did not change to the Compose project directory. Its `docker compose ps` commands reported `no configuration file provided`, while Jenkins still reported overall success.
+- The deployment uses `StrictHostKeyChecking=no` and Groovy-interpolates the SSH key into a shell command. Replace these with a pinned `known_hosts` entry and Jenkins SSH credentials/agent handling.
+
+### Target release flow
+
+1. Keep GitHub Actions as the required build/test gate for every pull request and `main` push.
+2. Keep UAT and production deployments separate. Prefer a UAT job for the current Compose project and a distinct, manually approved production job for `docker-compose.prod.yml`.
+3. Use the same tested commit for promotion: record its full SHA from CI, and make both deployment jobs check out that exact SHA. Do not run `git pull origin main` on the server during deployment.
+4. Before adding an explicit Compose project name to UAT, record the current project name and volume names with `docker compose ls` and `docker volume ls`. Changing the project name can select new empty named volumes; preserve the existing UAT database and image volumes.
+5. Run commands from a fixed, validated project directory and pass the environment and Compose file explicitly. Production commands should target only the production project, for example:
+
+   ```bash
+   docker compose --project-name campushostels-prod \
+     --env-file .env.prod \
+     -f docker-compose.prod.yml ps
+   ```
+
+6. Avoid taking down unrelated services. Update only the selected Compose project; never use `down -v` for UAT or production.
+7. Run production migrations only against the production database, after a verified database backup. Require an explicit approval before a production migration or release.
+8. Make deployment verification fail the Jenkins job if the project directory is missing, a required container is not running/healthy, Nginx configuration is invalid, or the public production smoke checks fail. Do not turn failed checks into a success-shaped `echo`.
+9. Record the deployed commit SHA and target environment in the Jenkins log. Keep `.env.prod` and all credentials in protected server/Jenkins secret storage, never in the log or Git.
+10. Document a rollback that redeploys the previous known-good commit and restores a database backup when required. Keep database and image volumes intact during code rollback.
+
+Recommended initial policy: merge changes to `main`, deploy the validated commit to UAT, run acceptance checks there, then manually promote that same commit to production. Confirm this policy before changing Jenkins triggers or adding automated production deployment.
+
+## Phase 8: Backups and operations
 
 - RAID1 is not a backup. Keep encrypted, versioned backups of PostgreSQL and image files on a separate failure domain.
 - A cloud bucket can be an off-site backup target, but it cannot be a RAID1 member. Free storage quotas are not a reliable production guarantee for 100 GB.
 - Test restoring a database backup and a sample image before treating the backup as usable.
 - Monitor free space on `/mnt/both`, the image filesystem, and the internal root filesystem. The image file is backed by the same `sdb` disk, so filling `/mnt/both` can affect other files there.
 
-## Phase 8: Migrate images to RAID1 later
+## Phase 9: Migrate images to RAID1 later
 
 When storage is upgraded:
 
@@ -166,7 +199,3 @@ When storage is upgraded:
 - Do not format `/dev/sdb`, its existing partitions, or `/mnt/both/media.img`.
 - Confirm mount sources and free space before any storage command.
 - Keep secrets out of Git and out of shared logs.
-
-## Deployment-pipeline note
-
-The Jenkins deployment stage checks out the selected `main` commit and runs Compose from the project directory. The supplied Jenkins log showed the separate verification stage running `docker compose ps` without first changing to that directory, so it reported “no configuration file provided.” Fix that working-directory issue before relying on Jenkins container-status checks for production.
