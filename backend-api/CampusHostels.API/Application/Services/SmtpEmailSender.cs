@@ -47,14 +47,13 @@ namespace CampusHostels.API.Application.Services
 
                 var fromAddress = _config["Smtp:From"] ?? "noreply@campushostels.com";
                 var displayName = _config["Smtp:Display"];
-                if (string.IsNullOrWhiteSpace(displayName))
-                {
-                    displayName = display ?? "Campus Hostels";
-                }
+                var from = string.IsNullOrWhiteSpace(displayName)
+                    ? new MailAddress(fromAddress)
+                    : new MailAddress(fromAddress, displayName);
 
                 var mail = new MailMessage()
                 {
-                    From = new MailAddress(fromAddress, displayName),
+                    From = from,
                     Subject = subject,
                     Body = htmlMessage,
                     IsBodyHtml = true
