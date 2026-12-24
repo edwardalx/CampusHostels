@@ -4,8 +4,9 @@
 
 Keep the current CampusHostels deployment as UAT at `campushostels.duckdns.org` and add a separate production deployment for RentIn:
 
-- Main domain: `eob-grp.com` (not purchased yet; check availability at a registrar).
-- Production app: `hostels.eob-grp.com`.
+- Temporary production app: `hostel.eobdigital.duckdns.org` (resolves through the DuckDNS hostname added to the account).
+- Future parent domain: `eobdigital.com` (defer purchase until production is ready for the paid-domain cutover).
+- Future production hostname: `hostel.eobdigital.com`; other apps can use their own subdomains under `eobdigital.com`.
 - UAT remains on `campushostels.duckdns.org`.
 - Production starts with a new, empty PostgreSQL database.
 - Production database files live on the server's internal ext4 disk.
@@ -14,37 +15,50 @@ Keep the current CampusHostels deployment as UAT at `campushostels.duckdns.org` 
 
 This is an implementation plan, not an instruction to run the disk commands now. Do not format or repartition existing devices without a separate backup and explicit approval.
 
-## Naming the domains
+## Domain plan
 
-`eob-grp.com` can be the parent domain for future apps. Use a subdomain before the parent:
+Use `eobdigital.com` as the eventual parent domain for future apps. The current production deployment will use DuckDNS first:
 
-- `hostels.eob-grp.com` — CampusHostels/RentIn production.
-- `api.eob-grp.com` — optional future app API.
-- `otherapp.eob-grp.com` — future apps.
+- Now: `hostel.eobdigital.duckdns.org` — temporary production hostname.
+- Later: `hostel.eobdigital.com` — production hostname after the Cloudflare cutover.
+- Other apps can use their own subdomains, such as `shop.eobdigital.com`, if needed.
 
-`eob-grp.hostels.com` is under `hostels.com`, not under `eob-grp.com`. The `.hostels` top-level domain is not currently delegated in the [IANA Root Zone Database](https://www.iana.org/domains/root/db/hostels.html).
+The paid domain will start its registration term when purchased, so defer that purchase until the production launch is close. DuckDNS remains the temporary name; it is not the final parent domain.
 
 ## Current server facts
 
-From the supplied Ubuntu `lsblk`, `df`, and `losetup` output:
+From the supplied Ubuntu disk and Docker output:
 
-- The internal disk is about 119 GB. Its ext4 root filesystem has about 72 GB available; it is a candidate for the initially empty production database.
+- The internal disk is about 119 GB. Its ext4 root filesystem currently has about 70 GB available; it is a candidate for the initially empty production database, with free-space monitoring required.
 - `sdb` is one approximately 1.8 TB disk. Its existing HFS+ and exFAT partitions contain data; `/mnt/both` is the exFAT partition with about 750 GB available at the time checked.
 - `/mnt/media` is an ext4 loop filesystem backed by `/mnt/both/media.img`. That existing 100 GB image is used elsewhere and must not be reused.
 - The production image file must therefore have a new, unique name, such as `/mnt/both/campushostels-prod-images.img`.
 - Host Nginx listens on ports 80 and 443. The current Docker Nginx is separately bound to `127.0.0.1:8085`.
-- The existing Compose file uses named volumes and fixed container names. It should remain the UAT stack; a separate production Compose project must use separate names, networks, database files, and secrets.
+- The existing Compose project is named `campushostels` and has its current named volumes, including `campushostels_postgres_data`, `campushostels_mssql_data`, and `campushostels_image_data`. Keep this project and its volumes unchanged for UAT.
+- Other Compose projects and Docker volumes are active on the same host. Do not run broad Docker prune/volume-cleanup commands; manage only the selected environment's Compose project.
+- The UAT container listing shows PostgreSQL `5432` and MSSQL `1433` published on all interfaces. The production Compose file does not publish either database port. Review restricting UAT database ports after confirming no external clients depend on them.
 
 The temporary 100 GB image will be an ext4 filesystem stored as a file on the same physical `sdb` disk. It provides a separate filesystem and capacity limit, but it does not protect against that disk failing. The exFAT host filesystem is also less suitable for production than a native ext4 partition.
 
-## Phase 1: Register and point the domain
+## Phase 1: Use the temporary DuckDNS hostname
 
-1. At a domain registrar, search for `eob-grp.com`. Availability must be confirmed at checkout; a registry lookup is not a reservation.
-2. Register the domain under an account controlled by the organization. Enable two-factor authentication, auto-renew, and registrar privacy protection where available. Do not put registrar credentials in this repository or share them in chat.
-3. Keep `campushostels.duckdns.org` unchanged for UAT.
-4. Once the production server's public IP is confirmed, create a DNS `A` record for `hostels` pointing to that public IP. Do not publish a private LAN address. Add an `AAAA` record only if the server has a working public IPv6 address.
-5. Optionally point the apex (`@`) or `www` to a future company landing page. The production app can live at `hostels.eob-grp.com` independently.
-6. Wait for DNS to resolve before requesting a TLS certificate.
+1. Confirm DuckDNS resolves `hostel.eobdigital.duckdns.org` to the server's current public IP and that its updater is enabled if the IP can change. Keep the DuckDNS update token private.
+2. Keep `campushostels.duckdns.org` unchanged for UAT.
+3. Add a host Nginx virtual host for `hostel.eobdigital.duckdns.org` and route it only to the production Docker Nginx port.
+4. Issue and test HTTPS for the temporary hostname before production use.
+
+## Final domain migration: Cloudflare and `hostel.eobdigital.com`
+
+Do this only when production is stable and the paid-domain registration term should begin:
+
+1. Register `eobdigital.com` through Cloudflare Registrar if available, or another registrar; enable account 2FA and auto-renew. Do not share registrar credentials.
+2. Add the domain to Cloudflare DNS. Point the production hostname to the server's public IP; never publish the private LAN address.
+3. Configure the host Nginx and application settings to accept `hostel.eobdigital.com` while keeping `hostel.eobdigital.duckdns.org` working during the transition.
+4. Prepare an origin TLS certificate for `hostel.eobdigital.com`. If using Let's Encrypt HTTP validation, DNS must resolve to the server before issuance; alternatively use Cloudflare DNS validation.
+5. Test `https://hostel.eobdigital.com` end-to-end (API, login, images, payment callbacks, and emails) before making it the canonical URL. Use Cloudflare SSL/TLS **Full (strict)**; do not use Flexible mode.
+6. Make the final canonical URL/DNS cutover only after those checks pass. Keep the DuckDNS hostname available for rollback until the paid domain is verified in production.
+
+Cloudflare DNS records have to exist before ordinary HTTP-based certificate validation. The final cutover is the last step; DNS preparation and certificate issuance happen just before it.
 
 ## Phase 2: Prepare temporary production image storage
 
@@ -87,7 +101,9 @@ Then test it with `sudo mount -a` and `findmnt`. Do not continue if the file, mo
 
 ## Phase 3: Create a separate production Compose project
 
-Add a production Compose file (for example `docker-compose.prod.yml`) without changing the existing UAT Compose file.
+The separate [docker-compose.prod.yml](../docker-compose.prod.yml) scaffold is now present. It does not change the existing UAT Compose file.
+
+The production pipeline and Compose scaffold require the storage directories to exist before deployment. The Jenkins preflight refuses to proceed unless the database directory is on ext4 and the image directory is itself an ext4 mount point at the configured path. This prevents Compose from silently creating an image directory on the root filesystem when the image mount is absent.
 
 Production configuration should:
 
@@ -95,12 +111,12 @@ Production configuration should:
 2. Avoid fixed `container_name` values so production containers cannot collide with UAT.
 3. Use a separate production-only network.
 4. Create an empty, separate PostgreSQL database with a bind mount under the internal ext4 filesystem, for example `/srv/campushostels-prod/postgres`.
-5. Keep the database port private; do not publish PostgreSQL publicly.
+5. Keep the database port private; do not publish PostgreSQL publicly. The production Compose file has no database host-port mapping.
 6. Bind the production image server to `/mnt/campushostels-prod-images:/campus-hostels`.
 7. Publish the production Docker Nginx only on a new loopback port, for example `127.0.0.1:8086:80`. Keep UAT's existing `127.0.0.1:8085` route unchanged.
 8. Use a separate `.env.prod` with new database password, JWT signing key, bootstrap Super Manager credentials, and production service keys. Never copy UAT secrets into production.
-9. Add `.env.prod` and any other real secret files to `.gitignore` before creating them. Commit only an example template with placeholder values.
-10. Configure image URLs to use `https://hostels.eob-grp.com/image-service/campus-hostels`.
+9. Keep `.env.prod` ignored by Git; commit only [.env.prod.example](../.env.prod.example) with placeholders. Never copy UAT secrets into production.
+10. Initially configure image URLs to use `https://hostel.eobdigital.duckdns.org/image-service/campus-hostels`; change them to `https://hostel.eobdigital.com/image-service/campus-hostels` only during the paid-domain cutover.
 
 The existing Compose project currently uses Docker-managed `postgres_data` and `image_data` volumes. Do not delete or rename them during this work. Never use `docker compose down -v` on UAT.
 
@@ -121,9 +137,9 @@ Use production payment credentials separately from UAT/test credentials. Keep pa
 
 1. Back up the current host Nginx configuration before editing it.
 2. Preserve the existing UAT virtual host and its route to `127.0.0.1:8085`.
-3. Add a separate host Nginx virtual host for `hostels.eob-grp.com`, proxying to `127.0.0.1:8086` and forwarding `Host`, `X-Forwarded-For`, and `X-Forwarded-Proto`.
+3. Add a separate host Nginx virtual host for `hostel.eobdigital.duckdns.org`, proxying to `127.0.0.1:8086` and forwarding `Host`, `X-Forwarded-For`, and `X-Forwarded-Proto`.
 4. Test configuration with `sudo nginx -t`; reload only if the test passes.
-5. After DNS points at the server, issue and install a TLS certificate for `hostels.eob-grp.com` using the server's existing certificate workflow.
+5. Issue and install a TLS certificate for `hostel.eobdigital.duckdns.org` using the server's existing certificate workflow.
 6. Confirm HTTP redirects to HTTPS and that the production hostname does not route to UAT.
 
 ## Phase 6: Initialize and deploy production
@@ -140,24 +156,28 @@ Use production payment credentials separately from UAT/test credentials. Keep pa
 
 Do not automate production deployment in the existing UAT Jenkins stage until the separate project has been validated. Add an explicit production deploy stage or job later, passing the production Compose file and environment file deliberately.
 
-## Phase 7: Separate and harden deployment pipelines
+## Phase 7: Parameterize and harden the deployment pipeline
 
 ### Current pipeline findings
 
 - GitHub Actions in `.github/workflows/ci.yml` builds and tests the API and frontends; it does not deploy.
-- The current `Jenkinsfile` deploys one Compose project from `main`. It does not distinguish UAT from production.
-- The Jenkins deployment stage pulls the moving `main` branch on the server instead of deploying the exact commit that passed CI. A newer commit could arrive between the CI run and deployment.
-- The remote deployment runs `git stash` followed by `git stash clear`; this can discard server-side changes and should not be part of a production release process.
-- The supplied Jenkins run checked out the intended commit and started the Compose containers, but the separate verification stage did not change to the Compose project directory. Its `docker compose ps` commands reported `no configuration file provided`, while Jenkins still reported overall success.
-- The deployment uses `StrictHostKeyChecking=no` and Groovy-interpolates the SSH key into a shell command. Replace these with a pinned `known_hosts` entry and Jenkins SSH credentials/agent handling.
+- `Jenkinsfile` now has a `DEPLOY_TARGET` choice (`uat` or `production`), with UAT as the default. UAT uses the existing `docker-compose.yml` and `.env` without changing its implicit Compose project name.
+- Production uses a separate checkout at `/home/eobkwaku/jenkins-docker/CampusHostels-Production`, `docker-compose.prod.yml`, `.env.prod`, and the isolated Compose project name `campushostels-prod`. This separate directory is important because UAT bind-mounts Django source from its checkout.
+- The production option fails before starting containers if its checkout, Compose file, environment file, database directory, or ext4 image mount is missing or mismatched; it also requires a typed `PRODUCTION` confirmation.
+- The production Compose scaffold and placeholder `.env.prod.example` now exist. Production is not ready to deploy until the separate server checkout, storage filesystems/directories, and server-side `.env.prod` are prepared and verified. The Compose file has no fixed `container_name` values and does not reuse UAT volumes.
+- Jenkins now checks out the exact `GIT_COMMIT` selected by its checkout instead of pulling moving `main`, refuses to overwrite tracked server-side changes, and no longer clears Git stashes.
+- SSH host-key checking is enabled. The Jenkins agent must already trust the server using a verified `known_hosts` entry; otherwise SSH fails closed before deployment.
+- Deployment validation and verification now use the selected Compose configuration. Django migrations, static collection, database readiness, and required-service checks fail the job on error. The pipeline still needs a Jenkins run before it is considered verified.
+- The previous Jenkins run reported `no configuration file provided` during verification because it did not enter the Compose project directory. The current pipeline explicitly changes to that directory.
+- Production Django settings now accept an environment-provided CSRF origin and trust the HTTPS forwarded-protocol header. The development database URL is environment-configured rather than embedded in source.
+- A hard-coded external database credential was removed from the current Django settings file. Rotate/revoke that credential at its provider because it may remain in Git history. Local development uses the ignored repository-root `.env` shared by Django, the .NET projects, and both Vite frontends. Each checkout must keep its own environment-specific file; do not reuse UAT secrets locally or in production.
 
 ### Target release flow
 
-1. Keep GitHub Actions as the required build/test gate for every pull request and `main` push.
-2. Keep UAT and production deployments separate. Prefer a UAT job for the current Compose project and a distinct, manually approved production job for `docker-compose.prod.yml`.
-3. Use the same tested commit for promotion: record its full SHA from CI, and make both deployment jobs check out that exact SHA. Do not run `git pull origin main` on the server during deployment.
-4. Before adding an explicit Compose project name to UAT, record the current project name and volume names with `docker compose ls` and `docker volume ls`. Changing the project name can select new empty named volumes; preserve the existing UAT database and image volumes.
-5. Run commands from a fixed, validated project directory and pass the environment and Compose file explicitly. Production commands should target only the production project, for example:
+1. Keep GitHub Actions as the required build/test gate for every pull request and `main` push. The Jenkinsfile pins its remote checkout to the Jenkins `GIT_COMMIT`, but it does not independently verify that GitHub Actions passed.
+2. Select `uat` for the existing staging deployment. Select `production` only after the production Compose file, isolated mounts, and server-side `.env.prod` are prepared; the extra Jenkins confirmation is an additional guard, not a substitute for readiness checks.
+3. Before any production deployment, create its separate checkout directory, then record the existing UAT Compose project and volume names with `docker compose ls` and `docker volume ls`. Preserve the UAT project name and its database/image volumes.
+4. Run commands from the environment-specific project directory and pass the selected environment and Compose file explicitly. Production commands should target only the production project, for example:
 
    ```bash
    docker compose --project-name campushostels-prod \
@@ -165,13 +185,13 @@ Do not automate production deployment in the existing UAT Jenkins stage until th
      -f docker-compose.prod.yml ps
    ```
 
-6. Avoid taking down unrelated services. Update only the selected Compose project; never use `down -v` for UAT or production.
-7. Run production migrations only against the production database, after a verified database backup. Require an explicit approval before a production migration or release.
-8. Make deployment verification fail the Jenkins job if the project directory is missing, a required container is not running/healthy, Nginx configuration is invalid, or the public production smoke checks fail. Do not turn failed checks into a success-shaped `echo`.
-9. Record the deployed commit SHA and target environment in the Jenkins log. Keep `.env.prod` and all credentials in protected server/Jenkins secret storage, never in the log or Git.
-10. Document a rollback that redeploys the previous known-good commit and restores a database backup when required. Keep database and image volumes intact during code rollback.
+5. Avoid taking down unrelated services. Update only the selected Compose project; never use `down -v` for UAT or production.
+6. Run production migrations only against the production database, after a verified database backup. Keep the explicit production confirmation.
+7. Extend deployment verification with Nginx configuration validation and public HTTP smoke checks before production launch. Do not turn failed checks into a success-shaped `echo`.
+8. Record the deployed commit SHA and target environment in the Jenkins log. Keep `.env.prod` and all credentials in protected server/Jenkins secret storage, never in the log or Git.
+9. Document a rollback that redeploys the previous known-good commit and restores a database backup when required. Keep database and image volumes intact during code rollback.
 
-Recommended initial policy: merge changes to `main`, deploy the validated commit to UAT, run acceptance checks there, then manually promote that same commit to production. Confirm this policy before changing Jenkins triggers or adding automated production deployment.
+Recommended policy: merge changes to `main`, deploy the selected commit to UAT, run acceptance checks there, then manually promote that same commit to production.
 
 ## Phase 8: Backups and operations
 

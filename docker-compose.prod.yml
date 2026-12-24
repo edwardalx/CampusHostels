@@ -1,0 +1,153 @@
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env.prod}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env.prod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}
+    volumes:
+      - type: bind
+        source: ${PROD_DATABASE_DIR:?Set PROD_DATABASE_DIR in .env.prod}
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - production
+    restart: unless-stopped
+
+  ef-migrator:
+    image: mcr.microsoft.com/dotnet/sdk:11.0
+    working_dir: /src/CampusHostels.API
+    volumes:
+      - ./backend-api:/src
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      JwtSettings__SecretKey: ${JwtSettings__SecretKey:?Set JwtSettings__SecretKey in .env.prod}
+      JwtSettings__Issuer: ${JwtSettings__Issuer:-CampusHostels}
+      JwtSettings__Audience: ${JwtSettings__Audience:-CampusHostelsUsers}
+      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=${POSTGRES_DB:?Set POSTGRES_DB in .env.prod};Username=${POSTGRES_USER:?Set POSTGRES_USER in .env.prod};Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}"
+    entrypoint: ["/bin/sh"]
+    command:
+      - -c
+      - >-
+        set -eu;
+        dotnet restore CampusHostels.API.csproj --force;
+        dotnet tool install --tool-path /tmp/tools dotnet-ef --version 11.0.1;
+        exec /tmp/tools/dotnet-ef database update --project CampusHostels.API.csproj --context ApplicationDbContext
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - production
+    restart: "no"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: campushostel-fe/Dockerfile
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-${Authentication__GoogleClientId:-}}
+    networks:
+      - production
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./backend-admin
+    environment:
+      DJANGO_SETTINGS_MODULE: backend_admin.settings
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env.prod}
+      DJANGO_DEBUG: "False"
+      DJANGO_USE_HTTPS: "True"
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?Set DJANGO_ALLOWED_HOSTS in .env.prod}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:?Set DJANGO_CSRF_TRUSTED_ORIGINS in .env.prod}
+      DATABASE_HOST: db
+      DATABASE_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env.prod}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env.prod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}
+    volumes:
+      - django_static:/app/staticfiles
+      - django_media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py collectstatic --noinput &&
+             gunicorn --access-logfile - --workers 3 --bind 0.0.0.0:8000 backend_admin.wsgi:application"
+    networks:
+      - production
+    restart: unless-stopped
+
+  backend_api:
+    build:
+      context: ./backend-api
+      dockerfile: Dockerfile
+    env_file:
+      - .env.prod
+    environment:
+      ASPNETCORE_URLS: "http://0.0.0.0:5000"
+      ASPNETCORE_ENVIRONMENT: Production
+      Kestrel__Endpoints__Http__Url: "http://0.0.0.0:5000"
+      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=${POSTGRES_DB:?Set POSTGRES_DB in .env.prod};Username=${POSTGRES_USER:?Set POSTGRES_USER in .env.prod};Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - production
+    restart: unless-stopped
+
+  image-server:
+    build:
+      context: ./image-server
+      dockerfile: Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: "http://0.0.0.0:80"
+      JwtSettings__SecretKey: ${JwtSettings__SecretKey:?Set JwtSettings__SecretKey in .env.prod}
+      JwtSettings__Issuer: ${JwtSettings__Issuer:-CampusHostels}
+      JwtSettings__Audience: ${JwtSettings__Audience:-CampusHostelsUsers}
+      Storage__RootPath: /campus-hostels
+      Storage__PublicBaseUrl: "https://hostel.eobdigital.duckdns.org/image-service/campus-hostels"
+      AllowedOrigins__0: "https://hostel.eobdigital.duckdns.org"
+    volumes:
+      - type: bind
+        source: ${PROD_IMAGE_DIR:?Set PROD_IMAGE_DIR in .env.prod}
+        target: /campus-hostels
+        bind:
+          create_host_path: false
+    networks:
+      - production
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.25-alpine
+    ports:
+      - "127.0.0.1:8086:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/production.conf:/etc/nginx/conf.d/default.conf:ro
+      - django_static:/app/staticfiles:ro
+      - django_media:/app/media:ro
+    depends_on:
+      - web
+      - backend_api
+      - frontend
+      - image-server
+    networks:
+      - production
+    restart: unless-stopped
+
+volumes:
+  django_static:
+  django_media:
+
+networks:
+  production:
+    driver: bridge

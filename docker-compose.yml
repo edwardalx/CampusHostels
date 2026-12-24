@@ -81,6 +81,9 @@ services:
       - .env
     environment:
       DJANGO_SETTINGS_MODULE: backend_admin.settings
+      # The container uses Compose PostgreSQL, not the standalone local-development DATABASE_URL.
+      DJANGO_DEBUG: "False"
+      DATABASE_URL: ""
       DATABASE_HOST: db
       DATABASE_PORT: ${DB_PORT}
       DATABASE_NAME: ${POSTGRES_DB}

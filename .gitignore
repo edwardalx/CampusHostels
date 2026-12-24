@@ -82,6 +82,7 @@ media/
 *.pid
 *.sock
 docker-compose.override.yml
+.env.prod
 
 # IDEs
 .vscode/

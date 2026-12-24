@@ -5,7 +5,7 @@ import path from "path";
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
-  // Load all env variables from the project root
+  // Load shared environment variables from the repository root.
   const env = loadEnv(mode, path.resolve(__dirname, "../../"), "");
 
   // Merge into process.env so Vite can access them

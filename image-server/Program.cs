@@ -4,11 +4,15 @@ using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 
-// Local development reads secrets from a git-ignored .env file next to the project (see .env.example).
+// Local development reads secrets from the git-ignored repository-root .env file.
 // Existing environment variables always win, so Docker/production settings are never overridden.
 if (string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase))
 {
-    LoadDotEnv(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
+    var sharedEnvFile = FindRepositoryEnvFile();
+    if (sharedEnvFile is not null)
+    {
+        LoadDotEnv(sharedEnvFile);
+    }
 }
 
 var builder = WebApplication.CreateBuilder(args);
@@ -173,6 +177,23 @@ app.MapPost("/campus-hostels/{category}/upload", async (string category, HttpReq
 }).RequireAuthorization("RequireManager");
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+
+static string? FindRepositoryEnvFile()
+{
+    var directory = new DirectoryInfo(Directory.GetCurrentDirectory());
+    while (directory is not null)
+    {
+        var envFile = Path.Combine(directory.FullName, ".env");
+        if (File.Exists(envFile) && File.Exists(Path.Combine(directory.FullName, "docker-compose.yml")))
+        {
+            return envFile;
+        }
+
+        directory = directory.Parent;
+    }
+
+    return null;
+}
 
 static void LoadDotEnv(string path)
 {

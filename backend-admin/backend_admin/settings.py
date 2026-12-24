@@ -3,10 +3,8 @@ from pathlib import Path
 import dj_database_url
 from dotenv import load_dotenv
 
-# Load environment variables FIRST
-load_dotenv()
-
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR.parent / '.env')
 
 # ========== SECURITY SETTINGS ==========
 # SECURITY WARNING: keep the secret key used in production secret!
@@ -77,20 +75,13 @@ WSGI_APPLICATION = 'backend_admin.wsgi.application'
 
 # ========== DATABASE ==========
 
-if DEBUG:
-    # Use PostgreSQL for local development when DEBUG=True.
-    # This uses the provided Neon/Postgres connection string (embedded here
-    # for local/dev convenience). If you later prefer env-vars, replace this
-    # string with os.environ.get('DATABASE_URL').
+database_url = os.environ.get('DATABASE_URL')
+if DEBUG and database_url:
+    # Optional managed database configuration belongs in the ignored root .env file.
     DATABASES = {
-        'default': dj_database_url.parse(
-            "postgresql://neondb_owner:npg_49hODRCUbtqZ@ep-jolly-hall-abbqnv18-pooler.eu-west-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
-            conn_max_age=600,
-            ssl_require=True,
-        )
+        'default': dj_database_url.parse(database_url, conn_max_age=600)
     }
 else:
-    # Use PostgreSQL when DEBUG=False
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
@@ -101,7 +92,6 @@ else:
             'PORT': os.environ.get('DATABASE_PORT', '5432'),
         }
     }
-
 # ========== PASSWORD VALIDATION ==========
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -151,6 +141,7 @@ if USE_HTTPS:
     SECURE_HSTS_PRELOAD = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 else:
     # HTTP settings (temporary for development/testing)
     SECURE_SSL_REDIRECT = False
@@ -158,16 +149,24 @@ else:
     CSRF_COOKIE_SECURE = False
 
 # CSRF origins for both HTTP and HTTPS
-CSRF_TRUSTED_ORIGINS = [
-    'https://campushostels.duckdns.org',
-    'http://campushostels.duckdns.org',
-    'https://www.campushostels.duckdns.org',
-    'https://bookshelfgh.duckdns.org',
-    'https://hostels.bookshelfgh.duckdns.org',
-    'http://localhost',
-    'http://127.0.0.1',
-    'http://192.168.0.72',
-]
+csrf_trusted_origins_env = os.environ.get('DJANGO_CSRF_TRUSTED_ORIGINS', '')
+if csrf_trusted_origins_env:
+    CSRF_TRUSTED_ORIGINS = [
+        origin.strip()
+        for origin in csrf_trusted_origins_env.split(',')
+        if origin.strip()
+    ]
+else:
+    CSRF_TRUSTED_ORIGINS = [
+        'https://campushostels.duckdns.org',
+        'http://campushostels.duckdns.org',
+        'https://www.campushostels.duckdns.org',
+        'https://bookshelfgh.duckdns.org',
+        'https://hostels.bookshelfgh.duckdns.org',
+        'http://localhost',
+        'http://127.0.0.1',
+        'http://192.168.0.72',
+    ]
 
 # ========== JAZZMIN ADMIN THEME CONFIG ==========
 JAZZMIN_SETTINGS = {

@@ -18,10 +18,14 @@ using Hangfire;
 using Hangfire.PostgreSql;
 
 var builder = WebApplication.CreateBuilder(args);
-// Load .env and add to configuration
-Env.Load();
+// The repository-root .env is shared by local projects; Docker supplies its own env_file.
+var sharedEnvFile = FindRepositoryEnvFile();
+if (sharedEnvFile is not null)
+{
+    Env.Load(sharedEnvFile);
+}
 
-// Add to configuration builder (this will include all env vars including those from .env)
+// Include values loaded from the shared .env file.
 builder.Configuration.AddEnvironmentVariables();
 
 if (!builder.Environment.IsDevelopment())
@@ -382,6 +386,23 @@ foreach (var url in app.Urls)
 }
 
 app.Run();
+
+static string? FindRepositoryEnvFile()
+{
+    var directory = new DirectoryInfo(Directory.GetCurrentDirectory());
+    while (directory is not null)
+    {
+        var envFile = Path.Combine(directory.FullName, ".env");
+        if (File.Exists(envFile) && File.Exists(Path.Combine(directory.FullName, "docker-compose.yml")))
+        {
+            return envFile;
+        }
+
+        directory = directory.Parent;
+    }
+
+    return null;
+}
 #endregion
 
 #region Helpers
