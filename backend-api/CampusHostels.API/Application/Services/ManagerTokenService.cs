@@ -39,6 +39,7 @@ public class ManagerTokenService : IManagerTokenService
             new Claim("scope", "manager"),
             new Claim("managerId", manager.ManagerId.ToString()),
             new Claim("managerTier", manager.Tier.ToString()),
+            new Claim("tokenVersion", manager.TokenVersion.ToString()),
         };
 
         // Enforced server-side by the RequireManager policies: until the temporary password is

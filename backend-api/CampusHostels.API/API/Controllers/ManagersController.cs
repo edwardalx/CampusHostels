@@ -24,6 +24,9 @@ public class ManagersController : ControllerBase
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] ManagerLoginDto dto, CancellationToken cancellationToken)
     {
+        var latitude = dto.Latitude is >= -90 and <= 90 ? dto.Latitude : null;
+        var longitude = dto.Longitude is >= -180 and <= 180 ? dto.Longitude : null;
+
         try
         {
             var response = await _managerService.LoginAsync(dto);
@@ -34,7 +37,9 @@ public class ManagersController : ControllerBase
                     dto.Username,
                     AuthAuditAction.Login,
                     AuthAuditOutcome.Success,
-                    AuthAuditMethod.Password),
+                    AuthAuditMethod.Password,
+                    latitude: latitude,
+                    longitude: longitude),
                 cancellationToken);
             return Ok(response);
         }
@@ -48,7 +53,9 @@ public class ManagersController : ControllerBase
                     AuthAuditAction.Login,
                     AuthAuditOutcome.Failure,
                     AuthAuditMethod.Password,
-                    "invalid_credentials_or_account"),
+                    "invalid_credentials_or_account",
+                    latitude,
+                    longitude),
                 cancellationToken);
             return Unauthorized(new { error = ex.Message });
         }
@@ -124,11 +131,44 @@ public class ManagersController : ControllerBase
         try
         {
             var (token, expires) = await _managerService.ChangePasswordAsync(managerId, dto);
+            await _authAuditService.RecordAsync(
+                HttpContext.CreateAuthAuditRecord(
+                    AuthAuditActorType.Manager,
+                    managerId,
+                    User.FindFirst(ClaimTypes.Email)?.Value,
+                    AuthAuditAction.PasswordReset,
+                    AuthAuditOutcome.Success,
+                    AuthAuditMethod.BearerToken),
+                HttpContext.RequestAborted);
             return Ok(new { message = "Password updated successfully.", token, expires });
         }
         catch (UnauthorizedAccessException ex)
         {
             return Unauthorized(new { error = ex.Message });
+        }
+    }
+
+    [Authorize(Policy = "RequireSuperManager")]
+    [HttpPost("{managerId:guid}/force-password-reset")]
+    public async Task<IActionResult> ForcePasswordReset(Guid managerId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var (profile, temporaryPassword) = await _managerService.ForcePasswordResetAsync(managerId);
+            await _authAuditService.RecordAsync(
+                HttpContext.CreateAuthAuditRecord(
+                    AuthAuditActorType.Manager,
+                    profile.ManagerId,
+                    profile.Username,
+                    AuthAuditAction.PasswordReset,
+                    AuthAuditOutcome.Success,
+                    AuthAuditMethod.BearerToken),
+                cancellationToken);
+            return Ok(new { profile, temporaryPassword });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
         }
     }
 

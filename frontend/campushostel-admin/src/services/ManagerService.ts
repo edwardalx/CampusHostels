@@ -79,3 +79,24 @@ export async function setManagerFunctions(
 
   return data
 }
+
+export interface ManagerPasswordResetResponse {
+  profile: ManagerProfile
+  temporaryPassword: string
+}
+
+export async function forceManagerPasswordReset(
+  managerId: string,
+): Promise<ManagerPasswordResetResponse> {
+  const response = await fetch(`${baseUrl}/${managerId}/force-password-reset`, {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+
+  const data = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new Error(data?.error ?? 'Unable to reset manager password')
+  }
+
+  return data
+}

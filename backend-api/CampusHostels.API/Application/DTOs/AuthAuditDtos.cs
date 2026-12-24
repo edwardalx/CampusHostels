@@ -12,6 +12,8 @@ public sealed record AuthAuditEventDto(
     string? FailureCode,
     string? IpAddress,
     string? UserAgent,
+    double? Latitude,
+    double? Longitude,
     DateTimeOffset OccurredAt);
 
 /// <summary>A page of authentication events and the total matching event count.</summary>

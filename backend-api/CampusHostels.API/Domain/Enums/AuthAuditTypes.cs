@@ -10,7 +10,8 @@ public enum AuthAuditActorType
 public enum AuthAuditAction
 {
     Login,
-    Logout
+    Logout,
+    PasswordReset
 }
 
 public enum AuthAuditOutcome

@@ -94,6 +94,9 @@ export function Sidebar() {
         <p className="eyebrow">Signed in as</p>
         <strong>{manager?.firstName} {manager?.lastName}</strong>
         <PushToggle />
+        <button className="nav-item" onClick={() => navigate('/change-password')}>
+          Change password
+        </button>
         <button className="nav-item" onClick={() => void disablePush().finally(logout)}>
           Log out
         </button>

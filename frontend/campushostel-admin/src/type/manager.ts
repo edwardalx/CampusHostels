@@ -65,6 +65,8 @@ export interface ManagerUpdatePayload {
 export interface ManagerLoginCredentials {
   username: string
   password: string
+  latitude?: number
+  longitude?: number
 }
 
 export interface ManagerPasswordChangePayload {

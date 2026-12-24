@@ -82,7 +82,7 @@ pipeline {
                                 )
                             ]
                         )
-                        if (confirmation != 'PRODUCTION') {
+                        if ((confirmation ?: '').trim() != 'PRODUCTION') {
                             error('Production deployment was not confirmed.')
                         }
                     }

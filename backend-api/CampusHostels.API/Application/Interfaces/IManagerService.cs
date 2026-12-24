@@ -19,4 +19,6 @@ public interface IManagerService
     Task<(string Token, DateTime Expires)> ChangePasswordAsync(Guid managerId, ManagerChangePasswordDto dto);
     Task<IReadOnlyList<FunctionType>> GetFunctionsAsync(Guid managerId);
     Task<ManagerProfileDto> SetFunctionsAsync(Guid managerId, IReadOnlyCollection<FunctionType> functions);
+    /// <summary>Issues a one-time password, revokes existing sessions, and forces a change on next login.</summary>
+    Task<(ManagerProfileDto Profile, string TemporaryPassword)> ForcePasswordResetAsync(Guid managerId);
 }

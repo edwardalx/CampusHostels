@@ -14,5 +14,7 @@ public class AuthAuditEvent
     public string? FailureCode { get; set; }
     public string? IpAddress { get; set; }
     public string? UserAgent { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
     public DateTime OccurredAt { get; set; }
 }

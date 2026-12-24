@@ -101,7 +101,9 @@ public sealed class AuthAuditApiTests(CampusHostelsApiFactory factory) : IClassF
         var successfulManagerLogin = await client.PostAsJsonAsync("/api/managers/login", new
         {
             username = managerWithPermission.Username,
-            password
+            password,
+            latitude = 5.6037,
+            longitude = -0.1870
         });
         Assert.Equal(HttpStatusCode.OK, successfulManagerLogin.StatusCode);
         var managerAuth = await successfulManagerLogin.Content.ReadFromJsonAsync<ManagerAuthResponseDto>();
@@ -149,6 +151,11 @@ public sealed class AuthAuditApiTests(CampusHostelsApiFactory factory) : IClassF
         var managerAuditPage = await managerAuditResponse.Content.ReadFromJsonAsync<AuthAuditPageDto>();
         Assert.NotNull(managerAuditPage);
         Assert.Contains(managerAuditPage.Events, item => item.Action == "Logout" && item.Outcome == "Success");
+        Assert.Contains(managerAuditPage.Events, item =>
+            item.Action == "Login" &&
+            item.Outcome == "Success" &&
+            item.Latitude == 5.6037 &&
+            item.Longitude == -0.1870);
 
         var managerLogoutFailures = await client.GetAsync("/api/auth-audit/managers?action=Logout&outcome=Failure");
         Assert.Equal(HttpStatusCode.OK, managerLogoutFailures.StatusCode);

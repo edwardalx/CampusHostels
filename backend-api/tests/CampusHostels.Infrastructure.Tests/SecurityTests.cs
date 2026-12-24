@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using CampusHostels.API.API.Controllers;
 using CampusHostels.API.API.Extensions;
 using CampusHostels.API.Application.DTOs;
+using CampusHostels.API.Application.Interfaces;
 using CampusHostels.API.Application.Services;
 using CampusHostels.API.Domain.Entities;
 using CampusHostels.API.Domain.Enums;
@@ -18,6 +19,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace CampusHostels.Infrastructure.Tests;
@@ -263,6 +265,66 @@ public class SecurityTests
 
         Assert.Equal(new[] { "true" }, ClaimsFor(true));
         Assert.Empty(ClaimsFor(false));
+
+        var versioned = new Manager { FirstName = "A", Email = "a@b.com", TokenVersion = 3 };
+        var versionJwt = new JwtSecurityTokenHandler().ReadJwtToken(service.CreateToken(versioned, out _));
+        Assert.Contains(versionJwt.Claims, c => c.Type == "tokenVersion" && c.Value == "3");
+    }
+
+    private sealed class StubManagerTokenService : IManagerTokenService
+    {
+        public string CreateToken(Manager manager, out DateTime expires)
+        {
+            expires = DateTime.UtcNow.AddHours(1);
+            return "stub-token";
+        }
+    }
+
+    [Fact]
+    public async Task ForcePasswordReset_RevokesSessionsAndForcesChangeOnNextLogin()
+    {
+        await using var db = NewDb();
+        var manager = new Manager
+        {
+            FirstName = "Standard",
+            LastName = "Manager",
+            Username = "standard.manager",
+            Email = "standard@example.com",
+            PhoneNumber = "+233000000001",
+            PasswordHash = AccountService.HashPassword("OldPassword123!"),
+            Tier = ManagerTier.Standard,
+            IsActive = true,
+            MustChangePassword = false,
+            TokenVersion = 0
+        };
+        db.Managers.Add(manager);
+        await db.SaveChangesAsync();
+
+        var service = new ManagerService(db, new StubManagerTokenService(), NullLogger<ManagerService>.Instance);
+
+        var (profile, temporaryPassword) = await service.ForcePasswordResetAsync(manager.ManagerId);
+
+        Assert.True(profile.MustChangePassword);
+        Assert.Equal(1, manager.TokenVersion);
+        Assert.True(AccountService.VerifyPassword(temporaryPassword, manager.PasswordHash));
+        Assert.False(AccountService.VerifyPassword("OldPassword123!", manager.PasswordHash));
+
+        var login = await service.LoginAsync(new ManagerLoginDto
+        {
+            Username = manager.Username,
+            Password = temporaryPassword
+        });
+        Assert.True(login.MustChangePassword);
+
+        await service.ChangePasswordAsync(manager.ManagerId, new ManagerChangePasswordDto
+        {
+            CurrentPassword = temporaryPassword,
+            NewPassword = "BrandNewPassword123!"
+        });
+
+        Assert.False(manager.MustChangePassword);
+        Assert.Equal(2, manager.TokenVersion);
+        Assert.True(AccountService.VerifyPassword("BrandNewPassword123!", manager.PasswordHash));
     }
 
     // ------------------------------------------------------------------ seeded Super Manager recovery

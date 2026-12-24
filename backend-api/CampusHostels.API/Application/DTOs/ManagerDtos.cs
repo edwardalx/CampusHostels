@@ -9,6 +9,8 @@ public class ManagerLoginDto
     public string Username { get; set; } = string.Empty;
     [Required]
     public string Password { get; set; } = string.Empty;
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
 }
 
 public class ManagerAuthResponseDto

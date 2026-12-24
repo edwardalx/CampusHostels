@@ -80,6 +80,7 @@ export function AuthAuditPage({ actorType }: { actorType: AuthAuditActorType }) 
               <option value="">All events</option>
               <option value="Login">Login</option>
               <option value="Logout">Logout</option>
+              <option value="PasswordReset">Password reset</option>
             </select>
           </label>
           <label className="flex items-center gap-2 text-sm">
@@ -114,7 +115,8 @@ export function AuthAuditPage({ actorType }: { actorType: AuthAuditActorType }) 
                   <th className="px-4 py-3 font-medium">Result</th>
                   <th className="px-4 py-3 font-medium">Method</th>
                   <th className="px-4 py-3 font-medium">IP address</th>
-                  <th className="px-4 py-3 font-medium">Details</th>
+                  <th className="px-4 py-3 font-medium">Location</th>
+                  <th className="px-4 py-3 font-medium">Device / details</th>
                 </tr>
               </thead>
               <tbody>
@@ -128,6 +130,20 @@ export function AuthAuditPage({ actorType }: { actorType: AuthAuditActorType }) 
                     </td>
                     <td className="px-4 py-3">{event.method}</td>
                     <td className="px-4 py-3">{event.ipAddress ?? '—'}</td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {event.latitude != null && event.longitude != null ? (
+                        <a
+                          className="text-teal-700 underline"
+                          target="_blank"
+                          rel="noreferrer"
+                          href={`https://www.openstreetmap.org/?mlat=${event.latitude}&mlon=${event.longitude}#map=16/${event.latitude}/${event.longitude}`}
+                        >
+                          {event.latitude.toFixed(5)}, {event.longitude.toFixed(5)}
+                        </a>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
                     <td className="max-w-72 truncate px-4 py-3" title={event.failureCode ?? event.userAgent ?? undefined}>
                       {event.failureCode ?? event.userAgent ?? '—'}
                     </td>

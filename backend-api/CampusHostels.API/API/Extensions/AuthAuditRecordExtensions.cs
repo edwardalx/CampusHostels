@@ -13,7 +13,9 @@ public static class AuthAuditRecordExtensions
         AuthAuditAction action,
         AuthAuditOutcome outcome,
         AuthAuditMethod method,
-        string? failureCode = null)
+        string? failureCode = null,
+        double? latitude = null,
+        double? longitude = null)
     {
         return new AuthAuditRecord(
             actorType,
@@ -24,6 +26,8 @@ public static class AuthAuditRecordExtensions
             method,
             failureCode,
             context.Connection.RemoteIpAddress?.ToString(),
-            context.Request.Headers.UserAgent.ToString());
+            context.Request.Headers.UserAgent.ToString(),
+            latitude,
+            longitude);
     }
 }

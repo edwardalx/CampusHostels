@@ -22,6 +22,8 @@ public sealed class AuthAuditService(ApplicationDbContext db) : IAuthAuditServic
             FailureCode = Limit(record.FailureCode, 64),
             IpAddress = Limit(record.IpAddress, 64),
             UserAgent = Limit(record.UserAgent, 512),
+            Latitude = record.Latitude,
+            Longitude = record.Longitude,
             OccurredAt = DateTime.UtcNow
         });
 
@@ -73,6 +75,8 @@ public sealed class AuthAuditService(ApplicationDbContext db) : IAuthAuditServic
                 item.FailureCode,
                 item.IpAddress,
                 item.UserAgent,
+                item.Latitude,
+                item.Longitude,
                 new DateTimeOffset(DateTime.SpecifyKind(item.OccurredAt, DateTimeKind.Utc)))).ToList(),
             normalizedPage,
             normalizedPageSize,

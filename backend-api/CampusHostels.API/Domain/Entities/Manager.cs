@@ -35,6 +35,8 @@ public class Manager
     // by ManagerPasswordExpiryJob — Super Managers are exempt from the recurring rotation.
     public bool MustChangePassword { get; set; } = true;
     public DateTime? LastPasswordChangeAt { get; set; }
+    // Incremented when a password is changed or force-reset; JWTs carrying an older version are rejected.
+    public int TokenVersion { get; set; }
     public List<ManagerFunction> Functions { get; set; } = new();
     public List<Property> OwnedProperties { get; set; } = new();
 }

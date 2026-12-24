@@ -212,6 +212,39 @@ When storage is upgraded:
 5. Mount the array at `/mnt/campushostels-prod-images`, stop the production image server, copy files with metadata preserved, verify counts/checksums, then restart and test uploads.
 6. Keep the old image file intact until the new array and backups are verified.
 
+## Phase 10: PostgreSQL streaming replica on `/mnt/both`
+
+The primary production database remains on the internal ext4 disk (`/srv/campushostels-prod/postgres`). A warm standby (asynchronous streaming replication) can run from a dedicated ext4 loop image on the other physical disk (`sdb` via `/mnt/both`). This is not RAID: the OS lives on the internal disk, so failure recovery is manual, and it does not replace offsite backups.
+
+1. Create and mount a dedicated ext4 image (for example 50 GiB) at `/srv/campushostels-prod/postgres-replica`, with the same `nofail,x-systemd.requires-mounts-for=/mnt/both` fstab pattern used for the image filesystem. Never reuse `media.img` or the images image file.
+2. Add replica settings to server `.env.prod` (placeholders in [`.env.prod.example`](../.env.prod.example)):
+   - `PROD_DB_REPLICA_DIR=/srv/campushostels-prod/postgres-replica`
+   - `REPLICATION_USER=replicator`
+   - `REPLICATION_PASSWORD=<random secret>`
+   - `REPLICATION_SLOT=campushostels_replica`
+3. On the primary: create the `replicator` role with `REPLICATION LOGIN`, allow `host replication replicator ... scram-sha-256` in `pg_hba.conf`, reload configuration, and confirm `wal_level=replica`.
+4. Start the standby as its own Compose project so the production deploy's `--remove-orphans` cannot remove it:
+   ```bash
+   docker compose --project-name campushostels-prod-replica --env-file .env.prod \
+     -f docker-compose.replica.yml up -d
+   ```
+   The entrypoint runs `pg_basebackup -R -C -S <slot>` on an empty data directory, then starts the standby.
+5. Verify on the primary:
+   ```sql
+   SELECT client_addr, state, sent_lsn, flush_lsn, replay_lsn FROM pg_stat_replication;
+   ```
+   `state` should be `streaming`.
+
+### Promotion (manual disaster recovery)
+
+If the internal disk/primary is lost, promote the standby from the replica project:
+```bash
+docker compose --project-name campushostels-prod-replica --env-file .env.prod \
+  -f docker-compose.replica.yml exec -T db-replica \
+  gosu postgres pg_ctl -D /var/lib/postgresql/data/pgdata promote
+```
+Then point the production `db` service at the promoted data directory (or rebuild the internal disk and `pg_basebackup` from a fresh primary) and update DNS/app configuration. Keep the old internal data untouched until verified. Because the standby is asynchronous, the last few transactions may be lost on failover. Monitor the replication slot and `/mnt/both` free space; a stopped standby can make the primary retain WAL indefinitely.
+
 ## Rollback and safety rules
 
 - UAT remains the rollback environment; do not point its domain at production.

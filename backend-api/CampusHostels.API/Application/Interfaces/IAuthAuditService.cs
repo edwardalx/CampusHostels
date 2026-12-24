@@ -27,4 +27,6 @@ public sealed record AuthAuditRecord(
     AuthAuditMethod Method,
     string? FailureCode,
     string? IpAddress,
-    string? UserAgent);
+    string? UserAgent,
+    double? Latitude = null,
+    double? Longitude = null);

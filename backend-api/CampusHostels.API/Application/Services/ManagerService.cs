@@ -5,6 +5,7 @@ using CampusHostels.API.Domain.Entities;
 using CampusHostels.API.Domain.Enums;
 using CampusHostels.API.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
 
 namespace CampusHostels.API.Application.Services;
 
@@ -120,10 +121,49 @@ public class ManagerService : IManagerService
         manager.PasswordHash = AccountService.HashPassword(dto.NewPassword);
         manager.MustChangePassword = false;
         manager.LastPasswordChangeAt = DateTime.UtcNow;
+        // Invalidate every other session when the password changes.
+        manager.TokenVersion++;
+        manager.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
 
         var token = _tokenService.CreateToken(manager, out var expires);
         return (token, expires);
+    }
+
+    public async Task<(ManagerProfileDto Profile, string TemporaryPassword)> ForcePasswordResetAsync(Guid managerId)
+    {
+        var manager = await _db.Managers
+            .Include(m => m.Functions)
+            .FirstOrDefaultAsync(m => m.ManagerId == managerId);
+        if (manager is null)
+        {
+            throw new KeyNotFoundException("Manager not found.");
+        }
+
+        var temporaryPassword = GenerateTemporaryPassword();
+        manager.PasswordHash = AccountService.HashPassword(temporaryPassword);
+        manager.MustChangePassword = true;
+        manager.FailedLoginAttempts = 0;
+        manager.RefreshToken = null;
+        manager.RefreshTokenExpiryTime = null;
+        // Bump the token version so any existing JWT is rejected immediately.
+        manager.TokenVersion++;
+        manager.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        return (new ManagerProfileDto
+        {
+            ManagerId = manager.ManagerId,
+            Username = manager.Username,
+            FirstName = manager.FirstName,
+            LastName = manager.LastName,
+            Email = manager.Email,
+            PhoneNumber = manager.PhoneNumber,
+            Tier = manager.Tier.ToString(),
+            MustChangePassword = manager.MustChangePassword,
+            IsActive = manager.IsActive,
+            Functions = GetEffectiveFunctions(manager)
+        }, temporaryPassword);
     }
 
     public async Task<IReadOnlyList<FunctionType>> GetFunctionsAsync(Guid managerId)
@@ -339,6 +379,8 @@ public class ManagerService : IManagerService
             tier = ManagerTier.Standard;
         }
 
+        var securityChanged = manager.Tier != tier || manager.IsActive != dto.IsActive;
+
         manager.FirstName = dto.FirstName;
         manager.LastName = dto.LastName;
         manager.Email = normalizedEmail;
@@ -346,6 +388,10 @@ public class ManagerService : IManagerService
         manager.Tier = tier;
         manager.IsActive = dto.IsActive;
         manager.UpdatedAt = DateTime.UtcNow;
+        if (securityChanged)
+        {
+            manager.TokenVersion++;
+        }
 
         await _db.SaveChangesAsync();
 
@@ -377,6 +423,15 @@ public class ManagerService : IManagerService
             .Where(f => f.IsActive && f.Function != FunctionType.None)
             .Select(f => f.Function)
             .ToList();
+    }
+
+    private static string GenerateTemporaryPassword(int length = 16)
+    {
+        const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+        var bytes = RandomNumberGenerator.GetBytes(length);
+        var chars = new char[length];
+        for (var i = 0; i < length; i++) chars[i] = alphabet[bytes[i] % alphabet.Length];
+        return new string(chars);
     }
 
     private static string NormalizePhone(string phone)

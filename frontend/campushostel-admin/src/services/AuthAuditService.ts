@@ -1,7 +1,7 @@
 import { getStoredManagerToken } from './ManagerAuthService'
 
 export type AuthAuditActorType = 'Customer' | 'Manager'
-export type AuthAuditAction = 'Login' | 'Logout'
+export type AuthAuditAction = 'Login' | 'Logout' | 'PasswordReset'
 export type AuthAuditOutcome = 'Success' | 'Failure'
 
 export interface AuthAuditEvent {
@@ -15,6 +15,8 @@ export interface AuthAuditEvent {
   failureCode: string | null
   ipAddress: string | null
   userAgent: string | null
+  latitude: number | null
+  longitude: number | null
   occurredAt: string
 }
 

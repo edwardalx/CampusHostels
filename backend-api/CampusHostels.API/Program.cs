@@ -261,6 +261,49 @@ builder.Services.AddAuthentication(options =>
             return Task.CompletedTask;
         },
 
+        OnTokenValidated = async context =>
+        {
+            try
+            {
+                var principal = context.Principal;
+                if (principal is null || !principal.HasClaim("scope", "manager"))
+                {
+                    return;
+                }
+
+                if (!Guid.TryParse(principal.FindFirst("managerId")?.Value, out var managerId))
+                {
+                    context.Fail("Manager token is missing a valid managerId.");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
+                var manager = await db.Managers
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(item => item.ManagerId == managerId);
+
+                if (manager is null || !manager.IsActive)
+                {
+                    context.Fail("Manager account is inactive.");
+                    return;
+                }
+
+                var tokenVersion = int.TryParse(principal.FindFirst("tokenVersion")?.Value, out var version)
+                    ? version
+                    : 0;
+                if (tokenVersion != manager.TokenVersion)
+                {
+                    context.Fail("Manager session has been revoked.");
+                }
+            }
+            catch (Exception ex)
+            {
+                var logger = context.HttpContext.RequestServices.GetService<Microsoft.Extensions.Logging.ILogger<Program>>();
+                logger?.LogWarning(ex, "Manager session validation failed");
+                context.Fail("Manager session validation failed.");
+            }
+        },
+
         OnChallenge = context =>
         {
             var logger = context.HttpContext.RequestServices.GetService<Microsoft.Extensions.Logging.ILogger<Program>>();

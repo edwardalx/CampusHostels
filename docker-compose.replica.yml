@@ -1,0 +1,36 @@
+# Standalone PostgreSQL warm standby for the production database.
+# Run as its own Compose project so the production deploy project's --remove-orphans cannot touch it:
+#   docker compose --project-name campushostels-prod-replica --env-file .env.prod \
+#     -f docker-compose.replica.yml up -d
+services:
+  db-replica:
+    image: postgres:15
+    restart: unless-stopped
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      PRIMARY_HOST: db
+      PRIMARY_PORT: "5432"
+      REPLICATION_USER: ${REPLICATION_USER:?Set REPLICATION_USER in .env.prod}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?Set REPLICATION_PASSWORD in .env.prod}
+      REPLICATION_SLOT: ${REPLICATION_SLOT:-campushostels_replica}
+    volumes:
+      - type: bind
+        source: ${PROD_DB_REPLICA_DIR:?Set PROD_DB_REPLICA_DIR in .env.prod}
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
+      - ./scripts/postgres-replica-entrypoint.sh:/usr/local/bin/postgres-replica-entrypoint.sh:ro
+    entrypoint: ["/bin/bash", "/usr/local/bin/postgres-replica-entrypoint.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - production
+    # Deliberately no published ports: only reachable on the production Docker network.
+
+networks:
+  production:
+    external: true
+    name: campushostels-prod_production

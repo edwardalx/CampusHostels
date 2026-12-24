@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { FunctionType, type FunctionType as FunctionTypeValue } from '../type/manager'
 import {
   fetchAllManagers,
+  forceManagerPasswordReset,
   setManagerFunctions,
   updateManager,
 } from '../services/ManagerService'
@@ -36,6 +37,9 @@ export function ManagersListPage() {
   const [editFunctions, setEditFunctions] = useState<FunctionTypeValue[]>([])
   const [saveError, setSaveError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
+  const [resettingId, setResettingId] = useState<string | null>(null)
+  const [resetMessage, setResetMessage] = useState<string | null>(null)
+  const [resetError, setResetError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!manager || manager.tier !== 'Super') return
@@ -76,6 +80,28 @@ export function ManagersListPage() {
     )
   }
 
+  async function triggerPasswordReset(target: ManagerProfile) {
+    if (!window.confirm(`Generate a temporary password and sign out ${target.username}?`)) return
+
+    setResettingId(target.managerId)
+    setResetError(null)
+    setResetMessage(null)
+
+    try {
+      const { profile, temporaryPassword } = await forceManagerPasswordReset(target.managerId)
+      setManagers((current) =>
+        current.map((item) => (item.managerId === profile.managerId ? profile : item)),
+      )
+      setResetMessage(
+        `Temporary password for ${profile.username}: ${temporaryPassword} — share it securely; they must change it on next login.`,
+      )
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : 'Unable to reset manager password')
+    } finally {
+      setResettingId(null)
+    }
+  }
+
   async function saveEdit(managerId: string) {
     if (!editValues) return
     setIsSaving(true)
@@ -111,6 +137,16 @@ export function ManagersListPage() {
           </button>
         </div>
       </div>
+
+      {(resetMessage || resetError) && (
+        <div
+          className={`rounded-xl px-4 py-3 text-sm ${
+            resetError ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'
+          }`}
+        >
+          {resetError ?? resetMessage}
+        </div>
+      )}
 
       <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
         {isLoading && <p className="p-6 text-sm text-slate-500">Loading managers…</p>}
@@ -258,9 +294,20 @@ export function ManagersListPage() {
                           {item.functions.length > 0 ? item.functions.map(functionLabel).join(', ') : 'None'}
                         </td>
                         <td className="px-4 py-2">
-                          <button className="primary-button h-8 flex items-center" onClick={() => startEdit(item)}>
-                            Edit
-                          </button>
+                          <div className="flex flex-row gap-2">
+                            <button className="primary-button h-8 flex items-center" onClick={() => startEdit(item)}>
+                              Edit
+                            </button>
+                            {item.managerId !== manager.managerId && (
+                              <button
+                                className="secondary-button h-8 flex items-center whitespace-nowrap"
+                                disabled={resettingId === item.managerId}
+                                onClick={() => void triggerPasswordReset(item)}
+                              >
+                                {resettingId === item.managerId ? 'Resetting…' : 'Reset password'}
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </>
                     )}
