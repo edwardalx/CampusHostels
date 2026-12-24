@@ -45,18 +45,28 @@ namespace CampusHostels.API.Application.Services
                     client.Credentials = new NetworkCredential(_config["Smtp:Username"], _config["Smtp:Password"]);
                 }
 
+                var fromAddress = _config["Smtp:From"] ?? "noreply@campushostels.com";
+                var displayName = _config["Smtp:Display"];
+                if (string.IsNullOrWhiteSpace(displayName))
+                {
+                    displayName = display ?? "Campus Hostels";
+                }
+
                 var mail = new MailMessage()
                 {
-                    From = new MailAddress(_config["Smtp:From"] ?? "noreply@campushostels.com", display=_config["Smtp:Display"]),
+                    From = new MailAddress(fromAddress, displayName),
                     Subject = subject,
                     Body = htmlMessage,
                     IsBodyHtml = true
                 };
 
                 mail.To.Add(to);
-                mail.ReplyToList.Add(
-                new MailAddress("support@campushostels.com", "Campus Hostels Support")
-                );
+
+                var replyTo = _config["Smtp:ReplyTo"];
+                if (!string.IsNullOrWhiteSpace(replyTo))
+                {
+                    mail.ReplyToList.Add(new MailAddress(replyTo));
+                }
 
 
                 _logger.LogInformation("Attempting to send email to {To} via {Host}:{Port} SSL={EnableSsl}",
