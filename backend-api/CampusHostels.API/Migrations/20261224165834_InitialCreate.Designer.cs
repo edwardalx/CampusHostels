@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace CampusHostels.API.Migrations;
 
 [DbContext(typeof(ApplicationDbContext))]
-[Migration("20261223234813_AddAuthAuditEvents")]
-partial class _20261223234813_AddAuthAuditEvents
+[Migration("20261224165834_InitialCreate")]
+partial class _20261224165834_InitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)

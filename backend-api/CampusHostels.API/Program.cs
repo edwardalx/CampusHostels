@@ -18,11 +18,15 @@ using Hangfire;
 using Hangfire.PostgreSql;
 
 var builder = WebApplication.CreateBuilder(args);
-// The repository-root .env is shared by local projects; Docker supplies its own env_file.
-var sharedEnvFile = FindRepositoryEnvFile();
-if (sharedEnvFile is not null)
+// The repository-root .env is shared by local projects; Docker supplies its own env_file,
+// and integration tests provide their own isolated configuration.
+if (!builder.Environment.IsEnvironment("Testing"))
 {
-    Env.Load(sharedEnvFile);
+    var sharedEnvFile = FindRepositoryEnvFile();
+    if (sharedEnvFile is not null)
+    {
+        Env.Load(sharedEnvFile);
+    }
 }
 
 // Include values loaded from the shared .env file.
