@@ -120,6 +120,10 @@ pipeline {
                                 echo "Required environment file is missing: ${env.DEPLOY_ENV_FILE}" >&2
                                 exit 1
                             fi
+                            if [ "${env.DEPLOY_TARGET}" = "uat" ] && [ ! -s dozzle-data/users.yml ]; then
+                                echo "Missing dozzle-data/users.yml. Generate the Dozzle login before deploying UAT." >&2
+                                exit 1
+                            fi
 
                             if [ "${env.DEPLOY_TARGET}" = "production" ]; then
                                 if [ ! -d "${env.DEPLOY_DATABASE_DIR}" ]; then
@@ -186,6 +190,10 @@ pipeline {
                             echo "Starting services..."
                             compose up -d --remove-orphans
                             sleep 30
+
+                            echo "Reloading nginx configuration..."
+                            compose exec -T nginx nginx -t
+                            compose exec -T nginx nginx -s reload
 
                             echo "Applying Django migrations..."
                             compose exec -T web python manage.py migrate --noinput

@@ -41,6 +41,7 @@ pipeline {
                                 echo "🔎 Verifying manager build and nginx configuration..."
                                 docker compose exec -T frontend test -s /usr/share/nginx/html/manager/index.html
                                 docker exec campushostels_nginx nginx -t
+                                docker exec campushostels_nginx nginx -s reload
                                 curl --fail --silent --show-error --retry 5 --retry-delay 2 \\
                                     https://campushostels.duckdns.org/manager/ >/dev/null
 
