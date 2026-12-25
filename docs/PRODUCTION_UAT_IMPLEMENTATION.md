@@ -327,7 +327,7 @@ docker run --rm -it amir20/dozzle:latest generate admin \
 chmod 600 dozzle-data/users.yml
 ```
 
-`--user-roles none` grants log viewing only. `dozzle-data/` is Git-ignored; never commit `users.yml`.
+`--user-roles none` grants log viewing only. `dozzle-data/` is Git-ignored; never commit `users.yml`. The login username is the YAML key `admin` (the email/name fields are display/profile only), not the email address.
 
 After deploying UAT, recreate nginx so it loads the new `/logs/` route, and start the Dozzle services:
 
