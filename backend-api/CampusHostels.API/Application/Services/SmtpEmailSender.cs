@@ -57,6 +57,12 @@ namespace CampusHostels.API.Application.Services
                 if (!string.IsNullOrWhiteSpace(username) && !string.IsNullOrWhiteSpace(password))
                 {
                     client.Credentials = new NetworkCredential(username, password);
+
+                    if (password.Any(char.IsWhiteSpace))
+                    {
+                        _logger.LogWarning(
+                            "Smtp:Password contains whitespace. Gmail App Passwords must be entered without spaces.");
+                    }
                 }
                 else
                 {
@@ -64,6 +70,12 @@ namespace CampusHostels.API.Application.Services
                 }
 
                 var fromAddress = FirstNonEmpty(_config["Smtp:From"], username) ?? "noreply@campushostels.com";
+                if (HasWrappingQuotes(username) || HasWrappingQuotes(password) || HasWrappingQuotes(fromAddress))
+                {
+                    _logger.LogWarning(
+                        "SMTP settings contain literal quote characters. Remove quotes from Smtp__Username, Smtp__Password and Smtp__From in the .env file.");
+                }
+
                 if (!string.IsNullOrWhiteSpace(username) &&
                     !string.Equals(username, fromAddress, StringComparison.OrdinalIgnoreCase))
                 {
@@ -106,6 +118,18 @@ namespace CampusHostels.API.Application.Services
                 _logger.LogError(ex, "SMTP error sending email to {To}: {Message}", to, ex.Message);
                 throw;
             }
+        }
+
+        private static bool HasWrappingQuotes(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return false;
+            }
+
+            var trimmed = value.Trim();
+            return trimmed.StartsWith('\'') || trimmed.StartsWith('"') ||
+                   trimmed.EndsWith('\'') || trimmed.EndsWith('"');
         }
 
         private static string? FirstNonEmpty(params string?[] values)
