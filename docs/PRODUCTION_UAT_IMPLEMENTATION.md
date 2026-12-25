@@ -311,6 +311,7 @@ Security rules: codes are stored only as hashes, expire after 5 minutes (`LoginO
 - Useful operational events logged by the API: password failures/lockouts, login OTP sent/resend/verified/locked (never the code), password-reset request outcomes, payment verification success/failure, email delivery accepted/rejected, and tenancy job events.
 - Frontend code should not use `console.log`/`console.info`; keep only concise `console.error`/`console.warn` messages for actionable failures, without payloads or tokens.
 - Production API logs use Serilog (console + rolling files under `Logs/`). Check `backend_api` logs for email/OTP/payment diagnostics.
+- Every API response includes an `X-Trace-Id` header; unhandled-exception responses also include `traceId` in the JSON body. To find the matching server log: `docker compose --project-name campushostels-prod --env-file .env.prod -f docker-compose.prod.yml logs backend_api | grep '<trace-id>'`.
 
 ## Rollback and safety rules
 

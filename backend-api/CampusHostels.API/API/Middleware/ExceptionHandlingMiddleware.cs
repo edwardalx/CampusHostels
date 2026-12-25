@@ -23,6 +23,8 @@ public class ExceptionHandlingMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
+        context.Response.Headers["X-Trace-Id"] = context.TraceIdentifier;
+
         try
         {
             await _next(context);
@@ -31,8 +33,8 @@ public class ExceptionHandlingMiddleware
         {
             // The client went away (e.g. the admin UI cancelled a superseded filter/search request).
             // Not an error, and there is nobody left to respond to.
-            _logger.LogDebug("Request {Method} {Path} was cancelled by the client",
-                             context.Request.Method, context.Request.Path);
+            _logger.LogDebug("Request {Method} {Path} was cancelled by the client (trace {TraceId})",
+                             context.Request.Method, context.Request.Path, context.TraceIdentifier);
         }
         catch (Exception ex)
         {
@@ -82,7 +84,8 @@ public class ExceptionHandlingMiddleware
         var response = new
         {
             error = message,
-            details = _env.IsProduction() && details == "New password should not be the same as the old password." ? null : details, // ✅ now works
+            details = _env.IsProduction() && details == "New password should not be the same as the old password." ? null : details,
+            traceId = context.TraceIdentifier,
             timestamp = DateTime.UtcNow
         };
 
