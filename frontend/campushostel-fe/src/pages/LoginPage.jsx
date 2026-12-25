@@ -57,7 +57,7 @@ export default function LoginPage() {
       if (result?.challengeId) {
         setChallenge(result);
         setOtpCode("");
-        setResendSeconds(result.resendAvailableInSeconds ?? 30);
+        setResendSeconds(result.resendAvailableInSeconds ?? 60);
         setPassword("");
         setStep("otp");
       } else {
@@ -119,7 +119,7 @@ export default function LoginPage() {
       const result = await ResendLoginOtpApi({ challengeId: challenge.challengeId });
       setChallenge(result);
       setOtpCode("");
-      setResendSeconds(result.resendAvailableInSeconds ?? 30);
+      setResendSeconds(result.resendAvailableInSeconds ?? 60);
       setNotice("We sent a new verification code to your email.");
     } catch (error) {
       if (error?.retryAfterSeconds) setResendSeconds(error.retryAfterSeconds);

@@ -23,7 +23,7 @@ public class LoginOtpServiceTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options);
 
-    private static IConfiguration NewConfig(int expirySeconds = 300, int cooldownSeconds = 30) =>
+    private static IConfiguration NewConfig(int expirySeconds = 300, int cooldownSeconds = 60) =>
         new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -36,7 +36,7 @@ public class LoginOtpServiceTests
     private static (LoginOtpService Service, RecordingEmailSender Email) NewService(
         ApplicationDbContext db,
         int expirySeconds = 300,
-        int cooldownSeconds = 30)
+        int cooldownSeconds = 60)
     {
         var email = new RecordingEmailSender();
         var service = new LoginOtpService(
@@ -86,7 +86,7 @@ public class LoginOtpServiceTests
         var code = CodeFromEmail(sent.Html);
         Assert.Matches(@"^\d{4}$", code);
         Assert.Contains("Your RentIn login code", sent.Subject);
-        Assert.Equal(30, challenge.ResendAvailableInSeconds);
+        Assert.Equal(60, challenge.ResendAvailableInSeconds);
         Assert.InRange((challenge.ExpiresAt - DateTime.UtcNow).TotalSeconds, 250, 305);
 
         var stored = await db.LoginOtpChallenges.AsNoTracking().SingleAsync();
@@ -156,10 +156,10 @@ public class LoginOtpServiceTests
 
         var cooldown = await Assert.ThrowsAsync<LoginOtpCooldownException>(
             () => service.ResendAsync(challenge.ChallengeId));
-        Assert.InRange(cooldown.RetryAfterSeconds, 1, 30);
+        Assert.InRange(cooldown.RetryAfterSeconds, 1, 60);
 
         var stored = await db.LoginOtpChallenges.SingleAsync();
-        stored.SentAt = DateTime.UtcNow.AddSeconds(-31);
+        stored.SentAt = DateTime.UtcNow.AddSeconds(-61);
         await db.SaveChangesAsync();
 
         var resent = await service.ResendAsync(challenge.ChallengeId);

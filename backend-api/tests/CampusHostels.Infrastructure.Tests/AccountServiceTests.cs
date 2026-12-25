@@ -25,7 +25,7 @@ public class AccountServiceTests
             {
                 ["App:BaseUrl"] = "https://app.example",
                 ["LoginOtp:ExpirySeconds"] = "300",
-                ["LoginOtp:ResendCooldownSeconds"] = "30"
+                ["LoginOtp:ResendCooldownSeconds"] = "60"
             })
             .Build();
 

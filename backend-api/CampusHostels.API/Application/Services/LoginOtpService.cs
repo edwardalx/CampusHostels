@@ -19,7 +19,7 @@ namespace CampusHostels.API.Application.Services;
 public class LoginOtpService : ILoginOtpService
 {
     public const int DefaultExpirySeconds = 300;
-    public const int DefaultResendCooldownSeconds = 30;
+    public const int DefaultResendCooldownSeconds = 60;
     private const int MaxVerifyAttempts = 5;
     private const int MaxSendsPerChallenge = 5;
     private static readonly TimeSpan SessionWindow = TimeSpan.FromMinutes(30);

@@ -93,7 +93,7 @@ public class PasswordSecurityTests
                 MaskedEmail = user.Email,
                 ExpiresAt = DateTime.UtcNow.AddMinutes(5),
                 ExpiresInSeconds = 300,
-                ResendAvailableInSeconds = 30
+                ResendAvailableInSeconds = 60
             });
 
         public Task<LoginOtpVerificationResult> VerifyAsync(Guid challengeId, string code, System.Threading.CancellationToken cancellationToken = default) =>

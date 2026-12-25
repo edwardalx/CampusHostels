@@ -300,9 +300,9 @@ Non-Google customer login is two-step:
 
 1. `POST /api/accounts/login` verifies the email/phone and password, then emails a 4-digit login code and returns a challenge (no JWT yet).
 2. `POST /api/accounts/verify-login-otp` with `challengeId` and `code` returns the normal auth response/JWT.
-3. `POST /api/accounts/resend-login-otp` sends a new code for the same challenge after a 30-second cooldown.
+3. `POST /api/accounts/resend-login-otp` sends a new code for the same challenge after a 60-second cooldown. Resending replaces the previous code, so the old code no longer works.
 
-Security rules: codes are stored only as hashes, expire after 5 minutes (`LoginOtp__ExpirySeconds`, default `300`), are single-use, invalidate older codes when a new login starts, and lock after 5 wrong attempts. Accounts without an email address cannot use password login until an email is added. The customer login no longer sends a login-notification email (the OTP replaces it) and no longer sends a WhatsApp login message; Google OAuth login is unchanged.
+Security rules: codes are stored only as hashes, expire after 5 minutes (`LoginOtp__ExpirySeconds`, default `300`), are single-use, invalidate older codes when a new login starts or a code is resent, and lock after 5 wrong attempts. Accounts without an email address cannot use password login until an email is added. The customer login no longer sends a login-notification email (the OTP replaces it) and no longer sends a WhatsApp login message; Google OAuth login is unchanged.
 
 ## Rollback and safety rules
 
