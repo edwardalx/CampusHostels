@@ -315,7 +315,7 @@ Security rules: codes are stored only as hashes, expire after 5 minutes (`LoginO
 
 ## Phase 13: UAT log viewer (Dozzle)
 
-UAT exposes a read-only Dozzle log viewer at `https://campushostels.duckdns.org/logs/`. It is protected by Dozzle's own login, limited to containers in the `campushostels` Compose project, with actions and shell disabled. Docker API access goes through `tecnativa/docker-socket-proxy`, which allows only read-only container/info/event endpoints (`POST` remains disabled). Portainer remains loopback-only and is not routed publicly.
+UAT exposes a read-only Dozzle log viewer at `https://campushostels.duckdns.org/logs/`. It is protected by Dozzle's own login, limited to containers in the `campushostels` Compose project, with actions and shell disabled. Docker API access goes through `tecnativa/docker-socket-proxy`, which allows only read-only container/info/event endpoints (`POST` remains disabled). Portainer has been removed; container administration is done via SSH.
 
 One-time server preparation before the first deploy:
 

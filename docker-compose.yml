@@ -189,21 +189,6 @@ services:
     networks:
       - campushostels_net
 
-  portainer:
-    image: portainer/portainer-ce:latest
-    container_name: portainer
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    volumes:
-      - /etc/localtime:/etc/localtime:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./portainer-data:/data
-    ports:
-      # Loopback only: reach it through an SSH tunnel (ssh -L 9000:127.0.0.1:9000 ...), never the internet.
-      - "127.0.0.1:9000:9000"
-    networks:
-      - campushostels_net
   nginx:
     image: nginx:1.25-alpine
     container_name: campushostels_nginx
