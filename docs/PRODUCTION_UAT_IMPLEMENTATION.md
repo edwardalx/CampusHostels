@@ -343,9 +343,31 @@ docker compose --project-name campushostels --env-file .env -f docker-compose.ym
 docker compose --project-name campushostels --env-file .env -f docker-compose.yml logs --tail=50 dozzle dozzle-socket-proxy
 ```
 
-Never publish the socket proxy port or Dozzle port directly. The services use `restart: unless-stopped`, so they start automatically after a server reboot (assuming Docker itself is enabled); `dozzle-data/users.yml` persists and does not need regenerating. The main Jenkins deploy checks that `dozzle-data/users.yml` exists for UAT and reloads nginx after `compose up`; `Jenkinsfile.fe` also reloads nginx after frontend/nginx changes.
+Never publish the socket proxy port or Dozzle port directly. The services use `restart: unless-stopped`, so they start automatically after a server reboot (assuming Docker itself is enabled); `dozzle-data/users.yml` persists and does not need regenerating. The main Jenkins deploy checks that `dozzle-data/users.yml` exists for UAT/production and reloads nginx after `compose up`; `Jenkinsfile.fe` also reloads nginx after frontend/nginx changes.
 
-For production later, add the same two services to `docker-compose.prod.yml` with `DOZZLE_FILTER: "label=com.docker.compose.project=campushostels-prod"` and a production `./dozzle-data` (separate `users.yml`), add the `/logs/` location to `nginx/production.conf`, deploy, and force-recreate nginx.
+Production uses the same read-only Dozzle setup at `https://hostel.eobdigital.duckdns.org/logs/`, filtered to `com.docker.compose.project=campushostels-prod` and using its own credentials. One-time setup on the production checkout:
+
+```bash
+cd /home/eobkwaku/jenkins-docker/CampusHostels-Production
+mkdir -p dozzle-data
+read -rsp "Dozzle production admin password: " DOZZLE_PW; echo
+docker run --rm -i amir20/dozzle:latest generate admin \
+  --password "$DOZZLE_PW" --email you@example.com --name "Admin" --user-roles none \
+  > dozzle-data/users.yml
+unset DOZZLE_PW
+chmod 600 dozzle-data/users.yml
+```
+
+Deploy production, then verify:
+
+```bash
+docker compose --project-name campushostels-prod --env-file .env.prod -f docker-compose.prod.yml \
+  ps dozzle dozzle-socket-proxy
+docker compose --project-name campushostels-prod --env-file .env.prod -f docker-compose.prod.yml \
+  logs --tail=50 dozzle dozzle-socket-proxy
+```
+
+Never reuse the UAT `users.yml` for production.
 
 ## Rollback and safety rules
 

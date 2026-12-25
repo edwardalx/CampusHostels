@@ -129,6 +129,39 @@ services:
       - production
     restart: unless-stopped
 
+  dozzle-socket-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    restart: unless-stopped
+    environment:
+      CONTAINERS: "1"
+      INFO: "1"
+      SYSTEM: "1"
+      EVENTS: "1"
+      PING: "1"
+      VERSION: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - production
+
+  dozzle:
+    image: amir20/dozzle:latest
+    restart: unless-stopped
+    environment:
+      DOZZLE_AUTH_PROVIDER: simple
+      DOZZLE_AUTH_TTL: 12h
+      DOZZLE_BASE: /logs
+      DOZZLE_ENABLE_ACTIONS: "false"
+      DOZZLE_ENABLE_SHELL: "false"
+      DOZZLE_FILTER: "label=com.docker.compose.project=campushostels-prod"
+      DOZZLE_REMOTE_HOST: "tcp://dozzle-socket-proxy:2375"
+    volumes:
+      - ./dozzle-data:/data
+    depends_on:
+      - dozzle-socket-proxy
+    networks:
+      - production
+
   nginx:
     image: nginx:1.25-alpine
     ports:

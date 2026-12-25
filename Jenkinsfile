@@ -124,6 +124,10 @@ pipeline {
                                 echo "Missing dozzle-data/users.yml. Generate the Dozzle login before deploying UAT." >&2
                                 exit 1
                             fi
+                            if [ "${env.DEPLOY_TARGET}" = "production" ] && [ ! -s dozzle-data/users.yml ]; then
+                                echo "Missing dozzle-data/users.yml. Generate the production Dozzle login before deploying." >&2
+                                exit 1
+                            fi
 
                             if [ "${env.DEPLOY_TARGET}" = "production" ]; then
                                 if [ ! -d "${env.DEPLOY_DATABASE_DIR}" ]; then
