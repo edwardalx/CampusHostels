@@ -167,7 +167,6 @@ export const getLikedHostels = async (tenantId) => {
     headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
   });
   const data = await response.json();
-  console.log("Liked hostels", data);
   if (!response.ok) {
     throw data;
   }

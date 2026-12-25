@@ -15,7 +15,6 @@ export const initailizePayments = async (payload) => {
   if (!response.ok) {
     throw data;
   }
-  console.log(data);
   return data;
 };
 
@@ -29,7 +28,6 @@ export const verifyPayments = async (reference) => {
   if (!response.ok) {
     throw new Error(data);
   }
-  console.log(data);
   return data;
 };
 
@@ -41,7 +39,6 @@ export const getPaymentHistory = async (tenantId) => {
   if (!response.ok) {
     throw new Error(data);
   }
-  console.log(data);
   return data;
 };
 

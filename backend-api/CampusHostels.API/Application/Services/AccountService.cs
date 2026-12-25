@@ -137,7 +137,10 @@ public class AccountService : IAccountService
         }
         if (user.FailedLoginAttempts >= 5)
         {
-            _logger.LogWarning($"Locked out user {user.Email} after {user.FailedLoginAttempts} failed attempts.");
+            _logger.LogWarning(
+                "Locked out customer {UserId} after {FailedAttempts} failed login attempts.",
+                user.Id,
+                user.FailedLoginAttempts);
 
             throw new UnauthorizedAccessException("Your account has been locked due to multiple failed login attempts. Contact support to unlock your account.");
         }
@@ -146,6 +149,10 @@ public class AccountService : IAccountService
         {
             user.FailedLoginAttempts++;
             await _db.SaveChangesAsync(cancellationToken);
+            _logger.LogWarning(
+                "Invalid password for customer {UserId}; failed login attempts now {FailedAttempts}.",
+                user.Id,
+                user.FailedLoginAttempts);
 
             throw new UnauthorizedAccessException("Invalid password.");
         }

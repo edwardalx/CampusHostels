@@ -194,7 +194,7 @@ if (builder.Environment.IsEnvironment("Testing"))
 }
 else if (builder.Environment.IsDevelopment())
 {
-    Console.WriteLine("🚀 DEVELOPMENT: Using SQLite database");
+    Console.WriteLine("DEVELOPMENT: Using PostgreSQL database");
 
     var originalConn = builder.Configuration.GetConnectionString("DefaultConnection") ?? string.Empty;
     var resolvedConn = ResolveSqlitePath(originalConn, builder.Environment.ContentRootPath);
@@ -204,7 +204,7 @@ else if (builder.Environment.IsDevelopment())
 }
 else
 {
-    Console.WriteLine("🐘 PRODUCTION: Using PostgreSQL database");
+    Console.WriteLine("PRODUCTION: Using PostgreSQL database");
 
     builder.Services.AddDbContext<ApplicationDbContext>(options =>
         options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -254,8 +254,7 @@ builder.Services.AddAuthentication(options =>
                     var token = authHeader.Substring("Bearer ".Length).Trim().Trim('"').Trim();
                     if (!string.IsNullOrEmpty(token))
                     {
-                        var prefix = token.Length > 8 ? token.Substring(0, 8) : token;
-                        logger?.LogDebug("Received Authorization token (len={Len}, prefix={Prefix})", token.Length, prefix);
+                        logger?.LogTrace("Received Bearer token for {Method} {Path}.", context.Request.Method, context.Request.Path);
                         context.Token = token;
                     }
                 }
@@ -404,20 +403,21 @@ if (app.Environment.IsDevelopment())
 
     using var scope = app.Services.CreateScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    var migrationLogger = app.Services.GetRequiredService<ILogger<Program>>();
 
     try
     {
         dbContext.Database.Migrate();
-        Console.WriteLine("✅ Database migrated");
+        migrationLogger.LogInformation("Development database migrated.");
     }
     catch (InvalidOperationException ex) when (ex.Message.Contains("PendingModelChangesWarning"))
     {
-        Console.WriteLine("⚠️ Pending model changes detected. Using EnsureCreated()");
+        migrationLogger.LogWarning("Pending model changes detected; using EnsureCreated() in development.");
         dbContext.Database.EnsureCreated();
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"⚠️ Migration error: {ex.Message}");
+        migrationLogger.LogError(ex, "Development database migration failed.");
     }
 }
 else
@@ -444,9 +444,10 @@ if (!app.Environment.IsEnvironment("Testing"))
 
 await SuperManagerBootstrap.RunAsync(app.Services, app.Configuration);
 
+var appLogger = app.Services.GetRequiredService<ILogger<Program>>();
 foreach (var url in app.Urls)
 {
-    Console.WriteLine($"🚀 API running at: {url}");
+    appLogger.LogInformation("API listening at {Url}", url);
 }
 
 app.Run();

@@ -20,7 +20,6 @@ export const getHostelById = async (id) => {
   }
 
   const data = await response.json(); // ✅ THIS is the real data
-  console.log(data);
   return data;
 };
 
@@ -42,6 +41,5 @@ export const getUnitByIdPropertyById = async (propertyId, unitId) => {
   }
 
   const data = await response.json(); // ✅ THIS is the real data
-  console.log("Units", data);
   return data;
 };

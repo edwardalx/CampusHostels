@@ -37,8 +37,8 @@ public class ExceptionHandlingMiddleware
         catch (Exception ex)
         {
             // Log full exception for internal debugging
-            _logger.LogError(ex, "Unhandled exception occurred for request {Method} {Path}",
-                             context.Request.Method, context.Request.Path);
+            _logger.LogError(ex, "Unhandled exception for {Method} {Path} (trace {TraceId})",
+                             context.Request.Method, context.Request.Path, context.TraceIdentifier);
 
             // Return safe response to client
             await HandleExceptionAsync(context, ex);

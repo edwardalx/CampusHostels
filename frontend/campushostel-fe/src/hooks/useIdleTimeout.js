@@ -86,7 +86,6 @@ export const setTokenExpiryTimeout = (onLogout) => {
   const currentTime = Date.now();
   const expireTimeMs = new Date(expiryTime).getTime();
   const timeoutDuration = (expireTimeMs - currentTime) / 2; // Subtract 3hours for warning
-  console.log("Token expires in (ms):", timeoutDuration);
 
   if (timeoutDuration > 0) {
     setTimeout(() => {

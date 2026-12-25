@@ -54,19 +54,19 @@ public class SendGridEmailSender : IEmailSender
             message.ReplyTo = new EmailAddress(replyTo);
         }
 
-        _logger.LogInformation("Attempting to send email to {To} via SendGrid from {From}", to, fromAddress);
+        _logger.LogInformation("Attempting to send email to {To} via SendGrid from {From}", LogSanitizer.MaskEmail(to), fromAddress);
 
         var client = new SendGridClient(apiKey);
         var response = await client.SendEmailAsync(message);
 
         if ((int)response.StatusCode is >= 200 and < 300)
         {
-            _logger.LogInformation("Email accepted by SendGrid for {To} ({StatusCode})", to, response.StatusCode);
+            _logger.LogInformation("Email accepted by SendGrid for {To} ({StatusCode})", LogSanitizer.MaskEmail(to), response.StatusCode);
             return;
         }
 
         var errorBody = response.Body is null ? string.Empty : await response.Body.ReadAsStringAsync();
-        _logger.LogError("SendGrid rejected email to {To}: {StatusCode} {Body}", to, response.StatusCode, errorBody);
+        _logger.LogError("SendGrid rejected email to {To}: {StatusCode} {Body}", LogSanitizer.MaskEmail(to), response.StatusCode, errorBody);
         throw new InvalidOperationException(
             $"SendGrid rejected the email ({(int)response.StatusCode}): {errorBody}");
     }

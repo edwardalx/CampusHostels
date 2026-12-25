@@ -304,6 +304,14 @@ Non-Google customer login is two-step:
 
 Security rules: codes are stored only as hashes, expire after 5 minutes (`LoginOtp__ExpirySeconds`, default `300`), are single-use, invalidate older codes when a new login starts or a code is resent, and lock after 5 wrong attempts. Accounts without an email address cannot use password login until an email is added. The customer login no longer sends a login-notification email (the OTP replaces it) and no longer sends a WhatsApp login message; Google OAuth login is unchanged.
 
+## Logging and diagnostics
+
+- Never log passwords, password hashes, JWTs or refresh tokens, API keys, SMTP passwords, OTP codes, or password-reset links/tokens.
+- Log correlation identifiers instead of personal data where possible: user IDs, tenant IDs, payment IDs, property/unit IDs, status codes, counts, and exception trace IDs. Emails and phone numbers are masked through `LogSanitizer` in API email/WhatsApp logs.
+- Useful operational events logged by the API: password failures/lockouts, login OTP sent/resend/verified/locked (never the code), password-reset request outcomes, payment verification success/failure, email delivery accepted/rejected, and tenancy job events.
+- Frontend code should not use `console.log`/`console.info`; keep only concise `console.error`/`console.warn` messages for actionable failures, without payloads or tokens.
+- Production API logs use Serilog (console + rolling files under `Logs/`). Check `backend_api` logs for email/OTP/payment diagnostics.
+
 ## Rollback and safety rules
 
 - UAT remains the rollback environment; do not point its domain at production.

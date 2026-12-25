@@ -36,7 +36,6 @@ export function ShowRate({ hostel, isReviews }) {
 export function SetRate({ hostel, onSetRating = () => {}, selectedRating }) {
   const handleRatingClick = (rating) => {
     onSetRating(rating);
-    console.log("Selected rating:", rating);
     sessionStorage.setItem("selectedRating", rating);
   };
   return (

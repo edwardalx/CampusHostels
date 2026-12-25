@@ -30,9 +30,7 @@ import "./App.css";
 function App() {
   const navigate = useNavigate();
   const handleLogout = () => {
-    console.log("Logging out");
     if (!localStorage.getItem("token")) {
-      console.log("No token found, skipping logout");
       return;
     }
     showSessionExpiredAlert(

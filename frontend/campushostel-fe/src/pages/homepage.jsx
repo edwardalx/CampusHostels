@@ -130,7 +130,6 @@ export default function HomePage() {
     }
     if (!storeUser && !likeStatus) {
       setErrorMessage("Please login to like a property.");
-      console.warn("User not logged in. Cannot like hostel.");
       setLikeStatus(!likeStatus);
       return;
     }

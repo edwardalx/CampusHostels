@@ -53,19 +53,19 @@ public class EmailService
             {
                 entity.MessageId = response.Headers.TryGetValues("X-Message-Id", out var values) ? values.FirstOrDefault() : null;
                 entity.Success = response?.StatusCode == System.Net.HttpStatusCode.Accepted;
-                _logger.LogInformation("Email sent successfully to {ToEmail}", toEmail);
+                _logger.LogInformation("Email sent successfully to {ToEmail}", LogSanitizer.MaskEmail(toEmail));
             }
             else
             {
                 var errorBody = response?.Body != null ? await response.Body.ReadAsStringAsync() : "No response body";
-                _logger.LogError("Failed to send email to {ToEmail}. Status: {StatusCode}, Response: {Response}", toEmail, response?.StatusCode, errorBody);
+                _logger.LogError("Failed to send email to {ToEmail}. Status: {StatusCode}, Response: {Response}", LogSanitizer.MaskEmail(toEmail), response?.StatusCode, errorBody);
             }
         }
         catch (Exception ex)
         {
              entity.Success = false;
              entity.Error = ex.Message;
-            _logger.LogError(ex, "Failed to send email to {ToEmail} with subject '{Subject}'", toEmail, subject);
+            _logger.LogError(ex, "Failed to send email to {ToEmail} with subject '{Subject}'", LogSanitizer.MaskEmail(toEmail), subject);
 
             throw; // rethrow or handle as needed
         }

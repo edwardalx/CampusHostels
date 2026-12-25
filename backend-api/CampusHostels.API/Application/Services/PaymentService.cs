@@ -188,6 +188,7 @@ public class PaymentService : IPaymentService
 
         if (payment.Status == PaymentStatus.Success)
         {
+            _logger.LogDebug("Payment {PaymentId} was already verified; skipping duplicate processing.", payment.Id);
             return MapToDto(payment);
         }
 
@@ -201,6 +202,10 @@ public class PaymentService : IPaymentService
             payment.Status = PaymentStatus.Failed;
             payment.PaidAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
+            _logger.LogWarning(
+                "Payment {PaymentId} verification failed for tenant {TenantId}.",
+                payment.Id,
+                payment.TenantId);
             return MapToDto(payment);
         }
 
@@ -243,6 +248,13 @@ public class PaymentService : IPaymentService
 
 
         await _db.SaveChangesAsync();
+
+        _logger.LogInformation(
+            "Payment {PaymentId} verified for tenant {TenantId}: {Amount} {Currency}.",
+            payment.Id,
+            payment.TenantId,
+            payment.Amount,
+            payment.Currency);
 
         _notifier.Notify(tenancy.Unit!.PropertyId, "Payment received", $"{payment.Currency} {payment.Amount:N2} paid for room {tenancy.Unit.RoomNumber ?? "-"}.", "/manager/payments");
 

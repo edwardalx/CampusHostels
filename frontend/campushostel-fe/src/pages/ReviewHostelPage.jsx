@@ -33,7 +33,7 @@ export function ReviewHostelPage({ hostel, reviews: reviewsProp = [], onClose = 
 
       e.target.reset();
     } catch (error) {
-      console.error(error);
+      console.error("Failed to submit review:", error?.message ?? error);
     }
   };
 

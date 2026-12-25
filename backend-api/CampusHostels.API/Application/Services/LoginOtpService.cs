@@ -99,6 +99,11 @@ public class LoginOtpService : ILoginOtpService
             throw new InvalidOperationException("Could not send the verification code email. Please try again later.");
         }
 
+        _logger.LogInformation(
+            "Login OTP sent for user {UserId}; expires at {ExpiresAt:o}.",
+            user.Id,
+            challenge.ExpiresAt);
+
         return ToDto(challenge, user.Email);
     }
 
@@ -122,11 +127,16 @@ public class LoginOtpService : ILoginOtpService
 
         if (challenge.Used)
         {
+            _logger.LogDebug("Login OTP verification rejected for user {UserId}: challenge already used.", challenge.UserId);
             return new LoginOtpVerificationResult(false, null, identifier);
         }
 
         if (now > challenge.ExpiresAt)
         {
+            _logger.LogDebug(
+                "Login OTP verification rejected for user {UserId}: expired at {ExpiresAt:o}.",
+                challenge.UserId,
+                challenge.ExpiresAt);
             return new LoginOtpVerificationResult(false, null, identifier);
         }
 
@@ -134,6 +144,7 @@ public class LoginOtpService : ILoginOtpService
         {
             challenge.Used = true;
             await _db.SaveChangesAsync(cancellationToken);
+            _logger.LogWarning("Login OTP challenge locked for user {UserId} after too many attempts.", challenge.UserId);
             return new LoginOtpVerificationResult(false, null, identifier);
         }
 
@@ -160,6 +171,7 @@ public class LoginOtpService : ILoginOtpService
 
         challenge.Used = true;
         await _db.SaveChangesAsync(cancellationToken);
+        _logger.LogInformation("Login OTP verified for user {UserId}.", challenge.UserId);
         return new LoginOtpVerificationResult(true, challenge.User, identifier);
     }
 
@@ -212,6 +224,11 @@ public class LoginOtpService : ILoginOtpService
             _logger.LogError(ex, "Failed to resend login OTP email for user {UserId}.", challenge.UserId);
             throw new InvalidOperationException("Could not send the verification code email. Please try again later.");
         }
+
+        _logger.LogInformation(
+            "Login OTP resent for user {UserId}; expires at {ExpiresAt:o}.",
+            challenge.UserId,
+            challenge.ExpiresAt);
 
         return ToDto(challenge, challenge.User.Email);
     }

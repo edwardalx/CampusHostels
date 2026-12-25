@@ -38,7 +38,9 @@ public class TenancyService : ITenancyService
 
         var tenancies = await _repo.GetActiveTenanciesByUnitAsync(dto.PropertyId,dto.UnitId);
         var activeTenants = tenancies.Count(t => t.ContractEndDate >= DateTime.UtcNow && t.TotalAmountPaid != null);
-        _logger.LogInformation($"active tenants:{activeTenants} max no tenants:{maxNoOfTenants}");
+        _logger.LogDebug(
+            "Unit {UnitId} has {ActiveTenants} active tenants of {MaxTenants} max while creating tenancy for property {PropertyId}.",
+            dto.UnitId, activeTenants, maxNoOfTenants, dto.PropertyId);
         if (activeTenants >= maxNoOfTenants)
         {
             throw new ArgumentException($"Room is full");

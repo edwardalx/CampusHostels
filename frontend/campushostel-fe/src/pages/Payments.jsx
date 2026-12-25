@@ -70,7 +70,6 @@ export default function Payments() {
   const handleCreateTenancy = async () => {
     try {
       setPaymentLoading(true);
-      console.info("Creating tenancy with payload:");
       const response = await createTenancy(tenancyPayload);
       const tenancyId = response.id;
       localStorage.setItem("tenancy", tenancyId);
@@ -98,7 +97,6 @@ export default function Payments() {
         return;
       }
       const response = await initailizePayments(buildPaymentPayload(tenancyId));
-      console.log("Payment initialized successfully:", response);
       window.location.assign(response.authorizationUrl); // Redirect to the payment gateway
       localStorage.removeItem("tenancy");
       localStorage.setItem("Reference", JSON.stringify(response.reference));

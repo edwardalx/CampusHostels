@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using CampusHostels.API.Application.Interfaces;
 using CampusHostels.API.Application.DTOs;
+using CampusHostels.API.Application.Services;
 using CampusHostels.API.Domain.Entities;
 using CampusHostels.API.Domain.Enums;
 using CampusHostels.API.Infrastructure.Data;
@@ -49,7 +50,9 @@ public class WhatsAppService : IWhatsAppService
 
         if (!response.IsSuccessStatusCode)
         {
-            _logger.LogError("WhatsApp API Error: {Response}", json);
+            _logger.LogError(
+                "WhatsApp API request failed with status {StatusCode}.",
+                (int)response.StatusCode);
             response.EnsureSuccessStatusCode();
         }
 
@@ -69,8 +72,10 @@ public class WhatsAppService : IWhatsAppService
             };
 
             var response = await PostAsync("/messages/text", payload);
-            _logger.LogInformation("Successfully sent WhatsApp message to {To}", to);
-            _logger.LogInformation("WhatsApp API response: {@Response}", response);
+            _logger.LogInformation(
+                "WhatsApp message accepted for delivery to {To} (messageId={MessageId}).",
+                LogSanitizer.MaskPhone(to),
+                response?.message?.id ?? "<none>");
             var entity = new Message
             {
                 To = to,
@@ -95,7 +100,7 @@ public class WhatsAppService : IWhatsAppService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to send text message to {To}", to);
+            _logger.LogError(ex, "Failed to send WhatsApp text message to {To}.", LogSanitizer.MaskPhone(to));
             return new WhatsAppSendResult
             {
                 Success = false,

@@ -91,6 +91,14 @@ public class EmailSenderTests
     }
 
     [Fact]
+    public void LogSanitizer_MasksEmailAndPhone()
+    {
+        Assert.Equal("e***@gmail.com", LogSanitizer.MaskEmail("edward@gmail.com"));
+        Assert.Equal("***9422", LogSanitizer.MaskPhone("+233244429422"));
+        Assert.Equal("<none>", LogSanitizer.MaskEmail(""));
+    }
+
+    [Fact]
     public async Task SmtpEmailSender_RequiresHost()
     {
         var sender = new SmtpEmailSender(Config(), NullLogger<SmtpEmailSender>.Instance);

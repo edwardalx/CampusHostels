@@ -11,8 +11,7 @@ public class MyWorker : BackgroundService
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            Console.WriteLine("Running background task...");
-            _logger.LogInformation("Testing Background service");
+            _logger.LogDebug("MyWorker heartbeat at {Timestamp}.", DateTime.UtcNow);
 
             await Task.Delay(5000, stoppingToken);
         }

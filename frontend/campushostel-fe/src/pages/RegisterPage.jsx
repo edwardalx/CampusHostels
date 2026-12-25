@@ -170,8 +170,6 @@ export default function RegisterPage() {
     try {
       response = await RegisterApi(mapppedData);
     } catch (error) {
-      console.warn("Registration error:", error);
-
       // backend validation errors
       if (error.errors) {
         setErrorMessage({
@@ -190,7 +188,6 @@ export default function RegisterPage() {
         }));
       }
     } finally {
-      console.log("errorMessage:", errorMessage);
       if (response?.token) {
         setFormData({
           firstName: "",

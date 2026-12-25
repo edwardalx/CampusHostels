@@ -112,15 +112,15 @@ namespace CampusHostels.API.Application.Services
 
 
                 _logger.LogInformation("Attempting to send email to {To} via {Host}:{Port} SSL={EnableSsl} From={From} Username={Username}",
-                    to, host, port, enableSsl, fromAddress, string.IsNullOrWhiteSpace(username) ? "<none>" : username);
+                    LogSanitizer.MaskEmail(to), host, port, enableSsl, fromAddress, string.IsNullOrWhiteSpace(username) ? "<none>" : username);
 
                 await client.SendMailAsync(mail);
 
-                _logger.LogInformation("Email sent successfully to {To}", to);
+                _logger.LogInformation("Email sent successfully to {To}", LogSanitizer.MaskEmail(to));
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "SMTP error sending email to {To}: {Message}", to, ex.Message);
+                _logger.LogError(ex, "SMTP error sending email to {To}: {Message}", LogSanitizer.MaskEmail(to), ex.Message);
                 throw;
             }
         }
