@@ -43,7 +43,8 @@ public class SendGridEmailSender : IEmailSender
         {
             From = new EmailAddress(fromAddress, fromDisplay),
             Subject = subject,
-            HtmlContent = htmlMessage
+            HtmlContent = htmlMessage,
+            PlainTextContent = EmailTextFormatter.ToPlainText(htmlMessage)
         };
         message.AddTo(new EmailAddress(to));
 

@@ -280,7 +280,7 @@ public class PaymentService : IPaymentService
                 ["TotalPaid"] = FormatMoney(summary.TotalAmountPaid, payment.Currency),
                 ["BalanceRemaining"] = FormatMoney(summary.AmountLeft, payment.Currency),
                 ["ReceiptUrl"] = receiptUrl,
-                ["LogoUrl"] = $"{_baseUrl}/favicon-v2.svg",
+                ["LogoUrl"] = $"{_baseUrl}/rentin-mark.png",
                 ["Year"] = DateTime.UtcNow.Year.ToString(CultureInfo.InvariantCulture)
             });
 

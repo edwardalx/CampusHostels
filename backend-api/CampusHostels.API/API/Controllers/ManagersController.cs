@@ -286,7 +286,7 @@ public class ManagersController : ControllerBase
     private static async Task<(string Subject, string Html)?> BuildSampleEmailAsync(string template, string baseUrl)
     {
         var year = DateTime.UtcNow.Year.ToString();
-        var logoUrl = $"{baseUrl}/favicon-v2.svg";
+        var logoUrl = $"{baseUrl}/rentin-mark.png";
 
         switch (template)
         {

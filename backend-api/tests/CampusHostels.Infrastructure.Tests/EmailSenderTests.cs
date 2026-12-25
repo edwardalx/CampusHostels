@@ -75,6 +75,22 @@ public class EmailSenderTests
     }
 
     [Fact]
+    public void ToPlainText_StripsMarkup_AndKeepsLinkTargets()
+    {
+        const string html =
+            "<p>Hello <strong>Edward</strong>,</p>" +
+            "<p><a href=\"https://example.test/reset?a=1&amp;b=2\">Reset password</a></p>" +
+            "<table><tr><td>Amount paid</td><td>GHS 500.00</td></tr></table>";
+
+        var text = EmailTextFormatter.ToPlainText(html);
+
+        Assert.Contains("Hello Edward,", text);
+        Assert.Contains("Reset password: https://example.test/reset?a=1&b=2", text);
+        Assert.Contains("Amount paid: GHS 500.00", text);
+        Assert.DoesNotContain("<", text);
+    }
+
+    [Fact]
     public async Task SmtpEmailSender_RequiresHost()
     {
         var sender = new SmtpEmailSender(Config(), NullLogger<SmtpEmailSender>.Instance);

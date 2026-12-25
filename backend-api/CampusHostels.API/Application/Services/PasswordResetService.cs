@@ -140,7 +140,7 @@ namespace CampusHostels.API.Application.Services
                     {
                         ["FirstName"] = string.IsNullOrWhiteSpace(user.FirstName) ? "there" : user.FirstName,
                         ["ResetUrl"] = resetLink,
-                        ["LogoUrl"] = $"{baseUrl}/favicon-v2.svg",
+                        ["LogoUrl"] = $"{baseUrl}/rentin-mark.png",
                         ["Year"] = DateTime.UtcNow.Year.ToString()
                     });
 

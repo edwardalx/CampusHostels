@@ -89,13 +89,18 @@ namespace CampusHostels.API.Application.Services
                     ? new MailAddress(fromAddress)
                     : new MailAddress(fromAddress, displayName);
 
+                var plainText = EmailTextFormatter.ToPlainText(htmlMessage);
                 var mail = new MailMessage()
                 {
                     From = from,
                     Subject = subject,
-                    Body = htmlMessage,
-                    IsBodyHtml = true
+                    Body = plainText,
+                    BodyEncoding = System.Text.Encoding.UTF8,
+                    SubjectEncoding = System.Text.Encoding.UTF8,
+                    IsBodyHtml = false
                 };
+                mail.AlternateViews.Add(
+                    AlternateView.CreateAlternateViewFromString(htmlMessage, System.Text.Encoding.UTF8, "text/html"));
 
                 mail.To.Add(to);
 

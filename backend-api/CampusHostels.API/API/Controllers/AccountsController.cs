@@ -83,7 +83,7 @@ public class AccountsController : ControllerBase
                 var html = await System.IO.File.ReadAllTextAsync("Templates/LoginNotification.html");
                 var baseUrl = (_configuration["App:BaseUrl"] ?? string.Empty).TrimEnd('/');
                 var resetPasswordUrl = $"{baseUrl}/request/password-reset";
-                var logoUrl = $"{baseUrl}/favicon-v2.svg";
+                var logoUrl = $"{baseUrl}/rentin-mark.png";
                 html = html.Replace("{{FirstName}}", System.Net.WebUtility.HtmlEncode(response.FirstName))
                            .Replace("{{LoginTime}}", DateTime.UtcNow.ToString("f"))
                            .Replace("{{ResetPasswordUrl}}", System.Net.WebUtility.HtmlEncode(resetPasswordUrl))
