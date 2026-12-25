@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
@@ -135,11 +136,15 @@ namespace CampusHostels.API.Application.Services
             {
                 if (viaEmail)
                 {
-                    var html = "<p>You requested a password reset. Click the link below to reset your password:</p>" +
-                               $"<p><a href=\"{WebUtility.HtmlEncode(resetLink)}\">Reset password</a></p>" +
-                               "<p>If you didn't request this, ignore this email.</p>";
+                    var html = await EmailTemplateRenderer.RenderAsync("PasswordReset.html", new Dictionary<string, string?>
+                    {
+                        ["FirstName"] = string.IsNullOrWhiteSpace(user.FirstName) ? "there" : user.FirstName,
+                        ["ResetUrl"] = resetLink,
+                        ["LogoUrl"] = $"{baseUrl}/favicon-v2.svg",
+                        ["Year"] = DateTime.UtcNow.Year.ToString()
+                    });
 
-                    await _emailSender.SendEmailAsync(user.Email, "Reset your password", html);
+                    await _emailSender.SendEmailAsync(user.Email, "Reset your RentIn password", html);
                     _logger.LogInformation("Password reset email sent for user {UserId}.", user.Id);
                 }
                 else if (!string.IsNullOrWhiteSpace(user.PhoneNumber))

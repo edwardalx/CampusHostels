@@ -49,6 +49,14 @@ public sealed class EmailApiTests(CampusHostelsApiFactory factory) : IClassFixtu
         var accepted = await client.PostAsJsonAsync(
             "/api/managers/test-email", new { to = "recipient@example.test" });
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+
+        var paymentSample = await client.PostAsJsonAsync(
+            "/api/managers/test-email", new { to = "recipient@example.test", template = "payment" });
+        Assert.Equal(HttpStatusCode.OK, paymentSample.StatusCode);
+
+        var unknownTemplate = await client.PostAsJsonAsync(
+            "/api/managers/test-email", new { to = "recipient@example.test", template = "unknown" });
+        Assert.Equal(HttpStatusCode.BadRequest, unknownTemplate.StatusCode);
     }
 
     private static Manager CreateManager(string username, ManagerTier tier) => new()

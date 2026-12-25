@@ -79,7 +79,9 @@ public class SecurityTests
                 .AddInMemoryCollection(new Dictionary<string, string?> { ["App:BaseUrl"] = "https://example.test" })
                 .Build(),
             null!,
-            null!);
+            null!,
+            null!,
+            NullLogger<PaymentService>.Instance);
 
     private static TenancyService TenancyService(ApplicationDbContext db) =>
         new(null!, null!, db, null!, null!, null!);

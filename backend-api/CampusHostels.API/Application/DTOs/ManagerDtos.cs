@@ -84,6 +84,9 @@ public class SendTestEmailDto
     [Required]
     [EmailAddress]
     public string To { get; set; } = string.Empty;
+
+    // "generic" (default), "password-reset", or "payment"
+    public string? Template { get; set; }
 }
 
 public class ManagerCreateDto

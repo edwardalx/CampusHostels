@@ -271,8 +271,10 @@ Verify delivery with a Super Manager session (the endpoint returns the provider 
 curl -i -X POST https://hostel.eobdigital.duckdns.org/api/managers/test-email \
   -H "Authorization: Bearer $SUPER_MANAGER_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"to":"you@example.com"}'
+  -d '{"to":"you@example.com","template":"generic"}'
 ```
+
+`template` may be `generic` (default), `password-reset`, or `payment` to preview the HTML templates with sample values. Successful payments send the `PaymentConfirmation.html` acknowledgement to the tenant automatically.
 
 Check API logs for the provider result:
 

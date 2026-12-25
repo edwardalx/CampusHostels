@@ -5,11 +5,14 @@ using CampusHostels.API.Domain.Enums;
 using CampusHostels.API.Infrastructure.Data;
 using CampusHostels.API.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -22,14 +25,25 @@ public class PaymentService : IPaymentService
     private readonly ITenancyRepository _repo;
     private readonly string _baseUrl;
     private readonly IManagerActivityNotifier _notifier;
+    private readonly IEmailSender _emailSender;
+    private readonly ILogger<PaymentService> _logger;
 
 
-    public PaymentService(ApplicationDbContext db, IPaystackService paystack, IConfiguration config, ITenancyRepository repo, IManagerActivityNotifier notifier)
+    public PaymentService(
+        ApplicationDbContext db,
+        IPaystackService paystack,
+        IConfiguration config,
+        ITenancyRepository repo,
+        IManagerActivityNotifier notifier,
+        IEmailSender emailSender,
+        ILogger<PaymentService> logger)
     {
         _notifier = notifier;
         _db = db;
         _repo = repo;
         _paystack = paystack;
+        _emailSender = emailSender;
+        _logger = logger;
 
         _baseUrl = config["App:BaseUrl"]
         ?? throw new Exception("App BaseUrl not configured");
@@ -193,7 +207,10 @@ public class PaymentService : IPaymentService
         payment.Status = PaymentStatus.Success;
         payment.PaidAt = DateTime.UtcNow;
 
-        var tenancy = await _db.TenancyAgreements.Include(t => t.Unit).FirstAsync(t => t.Id == payment.TenancyAgreementId);
+        var tenancy = await _db.TenancyAgreements
+            .Include(t => t.Unit)
+            .Include(t => t.Property)
+            .FirstAsync(t => t.Id == payment.TenancyAgreementId);
         var tenancies = await _repo.GetActiveTenanciesByUnitAsync(tenancy.Unit!.PropertyId,tenancy.UnitId);
         tenancy.TotalAmountPaid = (tenancy.TotalAmountPaid ?? 0m) + payment.Amount;
         tenancy.IsActive = true;
@@ -229,7 +246,58 @@ public class PaymentService : IPaymentService
 
         _notifier.Notify(tenancy.Unit!.PropertyId, "Payment received", $"{payment.Currency} {payment.Amount:N2} paid for room {tenancy.Unit.RoomNumber ?? "-"}.", "/manager/payments");
 
+        var tenant = await _db.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.TenantId == payment.TenantId);
+        await SendPaymentConfirmationAsync(payment, tenancy, summary, tenant);
+
         return MapToDto(payment);
+    }
+
+    private async Task SendPaymentConfirmationAsync(
+        Payment payment,
+        TenancyAgreement tenancy,
+        PaymentSummary summary,
+        User? tenant)
+    {
+        var recipient = !string.IsNullOrWhiteSpace(tenant?.Email) ? tenant.Email : payment.Email;
+        if (string.IsNullOrWhiteSpace(recipient))
+        {
+            return;
+        }
+
+        try
+        {
+            var receiptUrl = $"{_baseUrl}/payments/receipt/{WebUtility.UrlEncode(payment.Reference)}";
+            var html = await EmailTemplateRenderer.RenderAsync("PaymentConfirmation.html", new Dictionary<string, string?>
+            {
+                ["FirstName"] = string.IsNullOrWhiteSpace(tenant?.FirstName) ? "there" : tenant.FirstName,
+                ["Amount"] = FormatMoney(payment.Amount, payment.Currency),
+                ["Reference"] = payment.Reference,
+                ["PaidAt"] = (payment.PaidAt ?? DateTime.UtcNow).ToString("dd MMM yyyy, HH:mm", CultureInfo.InvariantCulture) + " UTC",
+                ["PropertyName"] = tenancy.Property?.Name ?? "-",
+                ["RoomNumber"] = tenancy.Unit?.RoomNumber ?? "-",
+                ["TotalPaid"] = FormatMoney(summary.TotalAmountPaid, payment.Currency),
+                ["BalanceRemaining"] = FormatMoney(summary.AmountLeft, payment.Currency),
+                ["ReceiptUrl"] = receiptUrl,
+                ["LogoUrl"] = $"{_baseUrl}/favicon-v2.svg",
+                ["Year"] = DateTime.UtcNow.Year.ToString(CultureInfo.InvariantCulture)
+            });
+
+            await _emailSender.SendEmailAsync(recipient, $"Payment received - {payment.Reference}", html);
+            _logger.LogInformation("Payment confirmation email sent for payment {PaymentId}.", payment.Id);
+        }
+        catch (Exception ex)
+        {
+            // The payment is already recorded; an email failure must not fail verification.
+            _logger.LogWarning(ex, "Failed to send payment confirmation email for payment {PaymentId}.", payment.Id);
+        }
+    }
+
+    private static string FormatMoney(decimal amount, string? currency)
+    {
+        var code = string.IsNullOrWhiteSpace(currency) ? "GHS" : currency.Trim();
+        return $"{code} {amount.ToString("N2", CultureInfo.InvariantCulture)}";
     }
 
     public async Task<IEnumerable<Payment>> GetPaymentsByTenancyAsync(int tenancyId)

@@ -6,6 +6,7 @@ using CampusHostels.API.Infrastructure.Data;
 using CampusHostels.API.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,9 +17,16 @@ namespace CampusHostels.API.Application.Tests;
 
 public class PaymentServiceTests
 {
-    private static PaymentService CreateService(ApplicationDbContext context)
+    private static PaymentService CreateService(ApplicationDbContext context, IEmailSender emailSender = null)
     {
-        return new PaymentService(context, new StubPaystackService(), CreateConfig(), new StubTenancyRepository(), new NoOpNotifier());
+        return new PaymentService(
+            context,
+            new StubPaystackService(),
+            CreateConfig(),
+            new StubTenancyRepository(),
+            new NoOpNotifier(),
+            emailSender ?? new RecordingEmailSender(),
+            NullLogger<PaymentService>.Instance);
     }
 
     private static IConfiguration CreateConfig()
@@ -90,6 +98,39 @@ public class PaymentServiceTests
     }
 
     [Fact]
+    public async Task VerifyPaymentAsync_Success_SendsConfirmationEmailOnce()
+    {
+        var context = CreateInMemoryContext();
+        var email = new RecordingEmailSender();
+        var service = CreateService(context, email);
+        var tenancy = await SeedValidTenancyAsync(context);
+
+        var (reference, _) = await service.InitializePaymentAsync(tenancy.Id, 500m);
+        await service.VerifyPaymentAsync(reference);
+        await service.VerifyPaymentAsync(reference);
+
+        var sent = Assert.Single(email.Sent);
+        Assert.Equal("noreply@campushostels.local", sent.To);
+        Assert.Contains("Payment received", sent.Subject);
+        Assert.Contains("GHS 500.00", sent.Html);
+        Assert.Contains(reference, sent.Html);
+        Assert.Contains("/payments/receipt/", sent.Html);
+    }
+
+    [Fact]
+    public async Task VerifyPaymentAsync_EmailFailure_StillCompletesPayment()
+    {
+        var context = CreateInMemoryContext();
+        var service = CreateService(context, new ThrowingEmailSender());
+        var tenancy = await SeedValidTenancyAsync(context);
+
+        var (reference, _) = await service.InitializePaymentAsync(tenancy.Id, 500m);
+        var verified = await service.VerifyPaymentAsync(reference);
+
+        Assert.Equal(PaymentStatus.Success.ToString(), verified.Status);
+    }
+
+    [Fact]
     public async Task GetPaymentsByTenancyAsync_MultiplePayments_ReturnsAll()
     {
         var context = CreateInMemoryContext();
@@ -145,6 +186,23 @@ public class PaymentServiceTests
         context.TenancyAgreements.Add(tenancy);
         await context.SaveChangesAsync();
         return tenancy;
+    }
+
+    private sealed class RecordingEmailSender : IEmailSender
+    {
+        public List<(string To, string Subject, string Html)> Sent { get; } = new();
+
+        public Task SendEmailAsync(string to, string subject, string htmlMessage, string display = "Campus Hostels")
+        {
+            Sent.Add((to, subject, htmlMessage));
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class ThrowingEmailSender : IEmailSender
+    {
+        public Task SendEmailAsync(string to, string subject, string htmlMessage, string display = "Campus Hostels")
+            => throw new InvalidOperationException("SMTP unavailable");
     }
 }
 

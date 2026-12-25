@@ -1,6 +1,7 @@
 using CampusHostels.API.API.Extensions;
 using CampusHostels.API.Application.DTOs;
 using CampusHostels.API.Application.Interfaces;
+using CampusHostels.API.Application.Services;
 using CampusHostels.API.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,15 +16,18 @@ public class ManagersController : ControllerBase
     private readonly IManagerService _managerService;
     private readonly IAuthAuditService _authAuditService;
     private readonly IEmailSender _emailSender;
+    private readonly IConfiguration _config;
 
     public ManagersController(
         IManagerService managerService,
         IAuthAuditService authAuditService,
-        IEmailSender emailSender)
+        IEmailSender emailSender,
+        IConfiguration config)
     {
         _managerService = managerService;
         _authAuditService = authAuditService;
         _emailSender = emailSender;
+        _config = config;
     }
 
     [HttpPost("login")]
@@ -250,17 +254,74 @@ public class ManagersController : ControllerBase
     [HttpPost("test-email")]
     public async Task<IActionResult> SendTestEmail([FromBody] SendTestEmailDto dto)
     {
+        var template = string.IsNullOrWhiteSpace(dto.Template) ? "generic" : dto.Template.Trim().ToLowerInvariant();
+        var baseUrl = (_config["App:BaseUrl"] ?? string.Empty).TrimEnd('/');
+
         try
         {
-            await _emailSender.SendEmailAsync(
-                dto.To,
-                "Campus Hostels test email",
-                "<p>This is a test email from the Campus Hostels API. If you received it, email delivery is working.</p>");
-            return Ok(new { message = "Test email accepted by the email provider." });
+            if (template == "generic")
+            {
+                await _emailSender.SendEmailAsync(
+                    dto.To,
+                    "Campus Hostels test email",
+                    "<p>This is a test email from the Campus Hostels API. If you received it, email delivery is working.</p>");
+                return Ok(new { message = "Test email accepted by the email provider.", template });
+            }
+
+            var sample = await BuildSampleEmailAsync(template, baseUrl);
+            if (sample is null)
+            {
+                return BadRequest(new { error = "Template must be 'generic', 'password-reset', or 'payment'." });
+            }
+
+            await _emailSender.SendEmailAsync(dto.To, sample.Value.Subject, sample.Value.Html);
+            return Ok(new { message = "Test email accepted by the email provider.", template });
         }
         catch (Exception ex)
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+        }
+    }
+
+    private static async Task<(string Subject, string Html)?> BuildSampleEmailAsync(string template, string baseUrl)
+    {
+        var year = DateTime.UtcNow.Year.ToString();
+        var logoUrl = $"{baseUrl}/favicon-v2.svg";
+
+        switch (template)
+        {
+            case "password-reset":
+            {
+                var html = await EmailTemplateRenderer.RenderAsync("PasswordReset.html", new Dictionary<string, string?>
+                {
+                    ["FirstName"] = "Test User",
+                    ["ResetUrl"] = $"{baseUrl}/password-reset?token=SAMPLE-TOKEN&Email=test%40example.com",
+                    ["LogoUrl"] = logoUrl,
+                    ["Year"] = year
+                });
+                return ("Reset your RentIn password (sample)", html);
+            }
+            case "payment":
+            {
+                const string reference = "PAY-SAMPLE-000001";
+                var html = await EmailTemplateRenderer.RenderAsync("PaymentConfirmation.html", new Dictionary<string, string?>
+                {
+                    ["FirstName"] = "Test User",
+                    ["Amount"] = "GHS 500.00",
+                    ["Reference"] = reference,
+                    ["PaidAt"] = DateTime.UtcNow.ToString("dd MMM yyyy, HH:mm") + " UTC",
+                    ["PropertyName"] = "Campus Hostels Demo",
+                    ["RoomNumber"] = "A1",
+                    ["TotalPaid"] = "GHS 1,000.00",
+                    ["BalanceRemaining"] = "GHS 500.00",
+                    ["ReceiptUrl"] = $"{baseUrl}/payments/receipt/{reference}",
+                    ["LogoUrl"] = logoUrl,
+                    ["Year"] = year
+                });
+                return ($"Payment received - {reference} (sample)", html);
+            }
+            default:
+                return null;
         }
     }
 
