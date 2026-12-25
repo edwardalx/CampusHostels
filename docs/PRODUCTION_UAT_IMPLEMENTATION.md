@@ -245,6 +245,44 @@ docker compose --project-name campushostels-prod-replica --env-file .env.prod \
 ```
 Then point the production `db` service at the promoted data directory (or rebuild the internal disk and `pg_basebackup` from a fresh primary) and update DNS/app configuration. Keep the old internal data untouched until verified. Because the standby is asynchronous, the last few transactions may be lost on failover. Monitor the replication slot and `/mnt/both` free space; a stopped standby can make the primary retain WAL indefinitely.
 
+## Phase 11: Email delivery
+
+Transactional email (password reset and login notifications) is sent through `IEmailSender`. Select the provider with `Email__Provider` in `.env.prod`:
+
+- `Smtp` (default): uses `Smtp__Host`, `Smtp__Port`, `Smtp__EnableSsl`, `Smtp__Username`, `Smtp__Password`, `Smtp__From`, optional `Smtp__Display` and `Smtp__ReplyTo`.
+- `SendGrid`: uses `SendGrid__ApiKey`, `SendGrid__From`, optional `SendGrid__Display` and `SendGrid__ReplyTo`. `SendGrid__From` must be a verified sender (Single Sender Verification or an authenticated domain).
+
+Gmail (`smtp.gmail.com:587`) only accepts `Smtp__Username` credentials that match the account or a verified alias:
+
+- Enable 2-Step Verification, then create a fresh 16-character App Password for Mail. Use it without spaces.
+- Set `Smtp__Username` and `Smtp__From` to the same address. Remove `Smtp__ReplyTo` unless it is a real monitored mailbox.
+- Leave `Smtp__Display` empty or set to `Campus Hostels`.
+
+After updating `.env.prod`, recreate the API container:
+
+```bash
+docker compose --project-name campushostels-prod --env-file .env.prod -f docker-compose.prod.yml \
+  up -d --no-deps --force-recreate backend_api
+```
+
+Verify delivery with a Super Manager session (the endpoint returns the provider error on failure):
+
+```bash
+curl -i -X POST https://hostel.eobdigital.duckdns.org/api/managers/test-email \
+  -H "Authorization: Bearer $SUPER_MANAGER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"to":"you@example.com"}'
+```
+
+Check API logs for the provider result:
+
+```bash
+docker compose --project-name campushostels-prod --env-file .env.prod -f docker-compose.prod.yml \
+  logs --tail=100 backend_api | grep -iE "sendgrid|smtp|email"
+```
+
+A `250`/`Email sent successfully` (SMTP) or `202` (SendGrid) only means the provider accepted the message. If the recipient does not receive it, check the provider's Activity/Sent/Suppressions views and the spam folder, and verify the `From` sender is fully verified.
+
 ## Rollback and safety rules
 
 - UAT remains the rollback environment; do not point its domain at production.

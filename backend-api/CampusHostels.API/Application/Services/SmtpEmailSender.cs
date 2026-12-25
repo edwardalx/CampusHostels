@@ -34,18 +34,44 @@ namespace CampusHostels.API.Application.Services
         {
             try
             {
-                using var client = new SmtpClient(_config["Smtp:Host"], int.Parse(_config["Smtp:Port"] ?? "587"))
+                var host = _config["Smtp:Host"];
+                if (string.IsNullOrWhiteSpace(host))
                 {
-                    EnableSsl = bool.Parse(_config["Smtp:EnableSsl"] ?? "true"),
-                    Timeout = 30000  // 30 second timeout
-                };
-
-                if (!string.IsNullOrEmpty(_config["Smtp:Username"]) && !string.IsNullOrEmpty(_config["Smtp:Password"]))
-                {
-                    client.Credentials = new NetworkCredential(_config["Smtp:Username"], _config["Smtp:Password"]);
+                    throw new InvalidOperationException(
+                        "Smtp:Host is not configured. Set Smtp__Host in the .env file or environment.");
                 }
 
-                var fromAddress = _config["Smtp:From"] ?? "noreply@campushostels.com";
+                var port = int.TryParse(_config["Smtp:Port"], out var configuredPort) ? configuredPort : 587;
+                var enableSsl = !bool.TryParse(_config["Smtp:EnableSsl"], out var configuredSsl) || configuredSsl;
+                var username = _config["Smtp:Username"];
+                var password = _config["Smtp:Password"];
+
+                using var client = new SmtpClient(host, port)
+                {
+                    EnableSsl = enableSsl,
+                    Timeout = 30000,  // 30 second timeout
+                    DeliveryMethod = SmtpDeliveryMethod.Network,
+                    UseDefaultCredentials = false
+                };
+
+                if (!string.IsNullOrWhiteSpace(username) && !string.IsNullOrWhiteSpace(password))
+                {
+                    client.Credentials = new NetworkCredential(username, password);
+                }
+                else
+                {
+                    _logger.LogWarning("SMTP username/password is incomplete; attempting to send without authentication.");
+                }
+
+                var fromAddress = FirstNonEmpty(_config["Smtp:From"], username) ?? "noreply@campushostels.com";
+                if (!string.IsNullOrWhiteSpace(username) &&
+                    !string.Equals(username, fromAddress, StringComparison.OrdinalIgnoreCase))
+                {
+                    _logger.LogWarning(
+                        "Smtp:From {From} differs from Smtp:Username {Username}. Gmail requires From to be the authenticated account or a verified alias.",
+                        fromAddress, username);
+                }
+
                 var displayName = _config["Smtp:Display"];
                 var from = string.IsNullOrWhiteSpace(displayName)
                     ? new MailAddress(fromAddress)
@@ -68,8 +94,8 @@ namespace CampusHostels.API.Application.Services
                 }
 
 
-                _logger.LogInformation("Attempting to send email to {To} via {Host}:{Port} SSL={EnableSsl}",
-                    to, _config["Smtp:Host"], _config["Smtp:Port"], _config["Smtp:EnableSsl"]);
+                _logger.LogInformation("Attempting to send email to {To} via {Host}:{Port} SSL={EnableSsl} From={From} Username={Username}",
+                    to, host, port, enableSsl, fromAddress, string.IsNullOrWhiteSpace(username) ? "<none>" : username);
 
                 await client.SendMailAsync(mail);
 
@@ -80,6 +106,19 @@ namespace CampusHostels.API.Application.Services
                 _logger.LogError(ex, "SMTP error sending email to {To}: {Message}", to, ex.Message);
                 throw;
             }
+        }
+
+        private static string? FirstNonEmpty(params string?[] values)
+        {
+            foreach (var value in values)
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    return value.Trim();
+                }
+            }
+
+            return null;
         }
     }
 }

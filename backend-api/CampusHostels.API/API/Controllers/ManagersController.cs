@@ -14,11 +14,16 @@ public class ManagersController : ControllerBase
 {
     private readonly IManagerService _managerService;
     private readonly IAuthAuditService _authAuditService;
+    private readonly IEmailSender _emailSender;
 
-    public ManagersController(IManagerService managerService, IAuthAuditService authAuditService)
+    public ManagersController(
+        IManagerService managerService,
+        IAuthAuditService authAuditService,
+        IEmailSender emailSender)
     {
         _managerService = managerService;
         _authAuditService = authAuditService;
+        _emailSender = emailSender;
     }
 
     [HttpPost("login")]
@@ -239,6 +244,24 @@ public class ManagersController : ControllerBase
     {
         var managers = await _managerService.GetAllManagersAsync();
         return Ok(managers);
+    }
+
+    [Authorize(Policy = "RequireSuperManager")]
+    [HttpPost("test-email")]
+    public async Task<IActionResult> SendTestEmail([FromBody] SendTestEmailDto dto)
+    {
+        try
+        {
+            await _emailSender.SendEmailAsync(
+                dto.To,
+                "Campus Hostels test email",
+                "<p>This is a test email from the Campus Hostels API. If you received it, email delivery is working.</p>");
+            return Ok(new { message = "Test email accepted by the email provider." });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+        }
     }
 
     [Authorize(Policy = "RequireSuperManager")]

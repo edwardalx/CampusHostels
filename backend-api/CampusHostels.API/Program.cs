@@ -121,7 +121,7 @@ builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<ITenancyService, TenancyService>();
 builder.Services.AddScoped<IWhatsAppService, WhatsAppService>();
 builder.Services.AddScoped<EmailService>(); // Not interface-based since it's only used internally by other services
-builder.Services.AddScoped<IEmailSender, SmtpEmailSender>(); // Register IEmailSender to resolve to EmailService
+builder.Services.AddEmailSender(builder.Configuration); // Email:Provider selects Smtp (default) or SendGrid
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<IReviewRating, ReviewRatingService>();
 builder.Services.AddScoped<IManagerPushSubscriptionService, ManagerPushSubscriptionService>();

@@ -79,6 +79,13 @@ public class ManagerChangePasswordDto
     public string NewPassword { get; set; } = string.Empty;
 }
 
+public class SendTestEmailDto
+{
+    [Required]
+    [EmailAddress]
+    public string To { get; set; } = string.Empty;
+}
+
 public class ManagerCreateDto
 {
     [Required]
