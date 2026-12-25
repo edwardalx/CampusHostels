@@ -16,7 +16,7 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224211004_AddManagerAuditLocationAndTokenVersion";
+    public override string LastMigrationId => "20261225202242_AddLoginOtpChallenges";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -117,6 +117,55 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UnitId");
 
                 b.ToTable("Images");
+            });
+
+        modelBuilder.Entity("CampusHostels.API.Domain.Entities.LoginOtpChallenge", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<int>("Attempts")
+                    .HasColumnType("integer");
+
+                b.Property<Guid>("ChallengeId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("CodeHash")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("SendCount")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("SentAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<bool>("Used")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
+
+                b.Property<int>("UserId")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ChallengeId")
+                    .IsUnique();
+
+                b.HasIndex("UserId", "Used");
+
+                b.ToTable("LoginOtpChallenges");
             });
 
         modelBuilder.Entity("CampusHostels.API.Domain.Entities.MaintenanceRequest", b =>
@@ -775,6 +824,17 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Property");
 
                 b.Navigation("Unit");
+            });
+
+        modelBuilder.Entity("CampusHostels.API.Domain.Entities.LoginOtpChallenge", b =>
+            {
+                b.HasOne("CampusHostels.API.Domain.Entities.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("User");
             });
 
         modelBuilder.Entity("CampusHostels.API.Domain.Entities.MaintenanceRequest", b =>

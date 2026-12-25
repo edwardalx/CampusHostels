@@ -1,7 +1,9 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using CampusHostels.API.Application.DTOs;
@@ -78,7 +80,19 @@ public sealed class AuthAuditApiTests(CampusHostelsApiFactory factory) : IClassF
 
         var successfulCustomerLogin = await client.PostAsJsonAsync("/api/accounts/login", customerLogin);
         Assert.Equal(HttpStatusCode.OK, successfulCustomerLogin.StatusCode);
-        var customerAuth = await successfulCustomerLogin.Content.ReadFromJsonAsync<AuthResponseDto>();
+        var customerChallenge = await successfulCustomerLogin.Content.ReadFromJsonAsync<LoginOtpChallengeDto>();
+        Assert.NotNull(customerChallenge);
+        Assert.True(customerChallenge.RequiresOtp);
+
+        var otpEmail = factory.EmailSender.Sent.Last(item => item.To == customer.Email);
+        var otpCode = ExtractOtpCode(otpEmail.Html);
+        var verifyCustomerLogin = await client.PostAsJsonAsync("/api/accounts/verify-login-otp", new
+        {
+            challengeId = customerChallenge.ChallengeId,
+            code = otpCode
+        });
+        Assert.Equal(HttpStatusCode.OK, verifyCustomerLogin.StatusCode);
+        var customerAuth = await verifyCustomerLogin.Content.ReadFromJsonAsync<AuthResponseDto>();
         Assert.NotNull(customerAuth);
 
         client.DefaultRequestHeaders.Authorization =
@@ -182,6 +196,14 @@ public sealed class AuthAuditApiTests(CampusHostelsApiFactory factory) : IClassF
             Assert.Equal(1, deletedCount);
             Assert.False(await db.AuthAuditEvents.AnyAsync(item => item.Id == expiredEvent.Id));
         }
+    }
+
+    private static string ExtractOtpCode(string html)
+    {
+        var decoded = WebUtility.HtmlDecode(html);
+        var match = Regex.Match(decoded, @"\b(\d{4})\b");
+        Assert.True(match.Success, "no 4-digit OTP code in email");
+        return match.Groups[1].Value;
     }
 
     private static Manager CreateManager(string username)

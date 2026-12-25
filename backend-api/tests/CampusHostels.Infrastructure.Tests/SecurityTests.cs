@@ -186,7 +186,7 @@ public class SecurityTests
     public async Task Accounts_Update_AnotherUsersProfile_IsForbidden()
     {
         var controller = WithUser(
-            new AccountsController(null!, null!, null!, null!, null!, new ConfigurationBuilder().Build()),
+            new AccountsController(null!, null!, null!),
             Tenant(Guid.NewGuid(), "me@example.com"));
 
         var result = await controller.UpdateUser(new UpdateUserDto { Email = "victim@example.com", PhoneNumber = "+233200000001" });
@@ -198,7 +198,7 @@ public class SecurityTests
     public async Task Accounts_LikedHostels_ForAnotherTenantId_IsForbidden()
     {
         var controller = WithUser(
-            new AccountsController(null!, null!, null!, null!, null!, new ConfigurationBuilder().Build()),
+            new AccountsController(null!, null!, null!),
             Tenant(Guid.NewGuid()));
 
         Assert.IsType<ForbidResult>(await controller.GetLikedHostels(Guid.NewGuid()));

@@ -127,6 +127,7 @@ builder.Services.AddScoped<IManagerPushSubscriptionRepository, EfManagerPushSubs
 
 #region Services
 builder.Services.AddScoped<IAccountService, AccountService>();
+builder.Services.AddScoped<ILoginOtpService, LoginOtpService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IManagerService, ManagerService>();
 builder.Services.AddScoped<IManagerTokenService, ManagerTokenService>();

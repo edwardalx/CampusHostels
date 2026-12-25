@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net.Http;
 using System.Threading.Tasks;
 using CampusHostels.API.Application.DTOs;
@@ -50,6 +51,10 @@ public sealed class CampusHostelsApiFactory : IAsyncLifetime
 
     public IServiceProvider Services => _factory.Services;
 
+    internal TestEmailSender EmailSender =>
+        Services.GetRequiredService<IEmailSender>() as TestEmailSender
+        ?? throw new InvalidOperationException("Test email sender is not registered.");
+
     public Task InitializeAsync() => Task.CompletedTask;
 
     public async Task EnsureDatabaseCreatedAsync()
@@ -76,8 +81,11 @@ internal sealed class TestWhatsAppService : IWhatsAppService
 
 internal sealed class TestEmailSender : IEmailSender
 {
+    public List<(string To, string Subject, string Html)> Sent { get; } = new();
+
     public Task SendEmailAsync(string to, string subject, string htmlMessage, string display = "Campus Hostels")
     {
+        Sent.Add((to, subject, htmlMessage));
         return Task.CompletedTask;
     }
 }

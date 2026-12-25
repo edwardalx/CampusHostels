@@ -84,6 +84,25 @@ public class PasswordSecurityTests
         Assert.False(PasswordHasher.Verify(new string('a', 5000), stored));
     }
 
+    private sealed class NoOpLoginOtpService : ILoginOtpService
+    {
+        public Task<LoginOtpChallengeDto> CreateChallengeAsync(User user, System.Threading.CancellationToken cancellationToken = default) =>
+            Task.FromResult(new LoginOtpChallengeDto
+            {
+                ChallengeId = Guid.NewGuid(),
+                MaskedEmail = user.Email,
+                ExpiresAt = DateTime.UtcNow.AddMinutes(5),
+                ExpiresInSeconds = 300,
+                ResendAvailableInSeconds = 30
+            });
+
+        public Task<LoginOtpVerificationResult> VerifyAsync(Guid challengeId, string code, System.Threading.CancellationToken cancellationToken = default) =>
+            Task.FromResult(new LoginOtpVerificationResult(false, null, null));
+
+        public Task<LoginOtpChallengeDto> ResendAsync(Guid challengeId, System.Threading.CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
     private sealed class FakeTokenService : ITokenService
     {
         public string CreateToken(User user, out DateTime expires)
@@ -115,7 +134,7 @@ public class PasswordSecurityTests
         await using var db = NewDb();
         db.Users.Add(NewUser(LegacySha256("OldPassw0rd!")));
         await db.SaveChangesAsync();
-        var service = new AccountService(db, new FakeTokenService(), NullLogger<AccountService>.Instance, new ConfigurationBuilder().Build());
+        var service = new AccountService(db, new FakeTokenService(), NullLogger<AccountService>.Instance, new ConfigurationBuilder().Build(), new NoOpLoginOtpService());
 
         await service.LoginAsync(new LoginDto { Email = "ama@example.com", Password = "OldPassw0rd!" });
 
@@ -131,7 +150,7 @@ public class PasswordSecurityTests
         var legacy = LegacySha256("OldPassw0rd!");
         db.Users.Add(NewUser(legacy));
         await db.SaveChangesAsync();
-        var service = new AccountService(db, new FakeTokenService(), NullLogger<AccountService>.Instance, new ConfigurationBuilder().Build());
+        var service = new AccountService(db, new FakeTokenService(), NullLogger<AccountService>.Instance, new ConfigurationBuilder().Build(), new NoOpLoginOtpService());
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             service.LoginAsync(new LoginDto { Email = "ama@example.com", Password = "Wrong-guess1" }));

@@ -8,11 +8,18 @@ export const LoginApi = async ({ loginData }) => {
     },
     body: JSON.stringify(loginData),
   });
-  const data = await response.json(); // ✅ THIS is the real data
+  const data = await response.json();
   if (!response.ok) {
     throw data;
   }
-  console.log("API service data", data);
+  // New flow returns an OTP challenge; keep compatibility if a server still returns a token.
+  if (data?.token) {
+    storeAuthSession(data);
+  }
+  return data;
+};
+
+const storeAuthSession = (data) => {
   localStorage.setItem("token", data.token);
   localStorage.setItem("expires", JSON.stringify(data.expires));
   localStorage.setItem(
@@ -23,6 +30,36 @@ export const LoginApi = async ({ loginData }) => {
       tenantId: data.tenantId,
     }),
   );
+};
+
+export const VerifyLoginOtpApi = async ({ challengeId, code }) => {
+  const response = await fetch(`${baseUrl}/verify-login-otp`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ challengeId, code }),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw data;
+  }
+  storeAuthSession(data);
+  return data;
+};
+
+export const ResendLoginOtpApi = async ({ challengeId }) => {
+  const response = await fetch(`${baseUrl}/resend-login-otp`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ challengeId }),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw data;
+  }
   return data;
 };
 

@@ -8,6 +8,7 @@ using System;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Google.Apis.Auth;
 
@@ -18,14 +19,21 @@ public class AccountService : IAccountService
     private readonly ApplicationDbContext _db;
     private readonly ITokenService _tokenService;
     private readonly ILogger<AccountService> _logger;
+    private readonly ILoginOtpService _loginOtpService;
     IConfiguration _config;
 
-    public AccountService(ApplicationDbContext db, ITokenService tokenService, ILogger<AccountService> logger, IConfiguration config)
+    public AccountService(
+        ApplicationDbContext db,
+        ITokenService tokenService,
+        ILogger<AccountService> logger,
+        IConfiguration config,
+        ILoginOtpService loginOtpService)
     {
         _db = db;
         _tokenService = tokenService;
         _logger = logger;
         _config = config;
+        _loginOtpService = loginOtpService;
     }
 
     public async Task<AuthResponseDto> RegisterAsync(RegisterDto dto)
@@ -104,7 +112,7 @@ public class AccountService : IAccountService
         return hasPlus ? "+" + digits : digits;
     }
 
-    public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
+    public async Task<LoginOtpChallengeDto> LoginAsync(LoginDto dto, CancellationToken cancellationToken = default)
     {
         // Normalize inputs for lookup
         var normalizedEmail = dto.Email?.Trim().ToLowerInvariant() ?? string.Empty;
@@ -137,21 +145,49 @@ public class AccountService : IAccountService
         if (!PasswordHasher.Verify(dto.Password, user.PasswordHash, out var needsRehash))
         {
             user.FailedLoginAttempts++;
-            await _db.SaveChangesAsync();
+            await _db.SaveChangesAsync(cancellationToken);
 
             throw new UnauthorizedAccessException("Invalid password.");
         }
 
-        // Generate token
-        var token = _tokenService.CreateToken(user, out var expires);
-        user.LastLoginAt = DateTime.UtcNow;
-        user.FailedLoginAttempts = 0; // reset on successful login
+        if (string.IsNullOrWhiteSpace(user.Email))
+        {
+            throw new UnauthorizedAccessException("Your account has no email address on file. Add an email address before signing in.");
+        }
+
+        user.FailedLoginAttempts = 0; // password was correct; OTP still required
         if (needsRehash)
         {
             // Upgrade an old unsalted SHA-256 hash while we have the plain password in hand.
             user.PasswordHash = PasswordHasher.Hash(dto.Password);
         }
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return await _loginOtpService.CreateChallengeAsync(user, cancellationToken);
+    }
+
+    public async Task<AuthResponseDto> VerifyLoginOtpAsync(
+        Guid challengeId,
+        string code,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _loginOtpService.VerifyAsync(challengeId, code, cancellationToken);
+        if (!result.Success || result.User is null)
+        {
+            throw new LoginOtpException("Invalid or expired verification code.", result.LoginIdentifier);
+        }
+
+        var user = result.User;
+        if (!user.IsActive)
+        {
+            throw new UnauthorizedAccessException("User account is inactive. Contact support to activate your account.");
+        }
+
+        user.LastLoginAt = DateTime.UtcNow;
+        user.FailedLoginAttempts = 0;
+        await _db.SaveChangesAsync(cancellationToken);
+
+        var token = _tokenService.CreateToken(user, out var expires);
 
         return new AuthResponseDto
         {
@@ -164,6 +200,9 @@ public class AccountService : IAccountService
             Expires = expires
         };
     }
+
+    public Task<LoginOtpChallengeDto> ResendLoginOtpAsync(Guid challengeId, CancellationToken cancellationToken = default) =>
+        _loginOtpService.ResendAsync(challengeId, cancellationToken);
     public async Task<AuthResponseDto> GoogleLoginAsync(string idToken)
     {
         if (string.IsNullOrWhiteSpace(idToken))

@@ -18,6 +18,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<PaymentSummary> PaymentSummaries { get; set; }
     public DbSet<Message> Messages { get; set; }
     public DbSet<PasswordResetToken> PasswordResetTokens { get; set; }
+    public DbSet<LoginOtpChallenge> LoginOtpChallenges { get; set; }
     public DbSet<Rating> Ratings { get; set; }
     public DbSet<MaintenanceRequest> MaintenanceRequests { get; set; }
     public DbSet<ManagerPushSubscription> ManagerPushSubscriptions { get; set; }
@@ -168,6 +169,17 @@ public class ApplicationDbContext : DbContext
             entity.HasIndex(e => e.TokenHash).IsUnique(false);
             entity.Property(e => e.Used).HasDefaultValue(false);
             entity.ToTable("PasswordResetTokens");
+        });
+
+        modelBuilder.Entity<LoginOtpChallenge>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => e.ChallengeId).IsUnique();
+            entity.HasIndex(e => new { e.UserId, e.Used });
+            entity.HasOne(e => e.User).WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.Property(e => e.CodeHash).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.Used).HasDefaultValue(false);
+            entity.ToTable("LoginOtpChallenges");
         });
     }
 }

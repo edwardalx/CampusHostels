@@ -1,6 +1,7 @@
 using CampusHostels.API.API.Extensions;
 using CampusHostels.API.Application.DTOs;
 using CampusHostels.API.Application.Interfaces;
+using CampusHostels.API.Application.Services;
 using CampusHostels.API.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,26 +14,17 @@ namespace CampusHostels.API.API.Controllers;
 public class AccountsController : ControllerBase
 {
     private readonly IAccountService _accountService;
-    private readonly IWhatsAppService _whatsAppService;
-    private readonly IEmailSender _emailSender;
     private readonly IPasswordResetService _passwordResetService;
     private readonly IAuthAuditService _authAuditService;
-    IConfiguration _configuration;
 
     public AccountsController(
         IAccountService accountService,
-        IWhatsAppService whatsAppService,
-        IEmailSender emailSender,
         IPasswordResetService passwordResetService,
-        IAuthAuditService authAuditService,
-        IConfiguration config)
+        IAuthAuditService authAuditService)
     {
         _accountService = accountService;
-        _whatsAppService = whatsAppService;
-        _emailSender = emailSender;
         _passwordResetService = passwordResetService;
         _authAuditService = authAuditService;
-        _configuration = config;
     }
 
     [HttpPost("register")]
@@ -55,47 +47,8 @@ public class AccountsController : ControllerBase
         var loginIdentifier = string.IsNullOrWhiteSpace(dto.Email) ? dto.PhoneNumber : dto.Email;
         try
         {
-            var response = await _accountService.LoginAsync(dto);
-            await _authAuditService.RecordAsync(
-                HttpContext.CreateAuthAuditRecord(
-                    AuthAuditActorType.Customer,
-                    response.TenantId,
-                    loginIdentifier,
-                    AuthAuditAction.Login,
-                    AuthAuditOutcome.Success,
-                    AuthAuditMethod.Password),
-                cancellationToken);
-
-            if (dto.PhoneNumber == response.PhoneNumber)
-            {
-                await _whatsAppService.SendTextMessageAsync(
-                    response.PhoneNumber,
-                    $"Hello {response.FirstName}, you have successfully logged in to RentIn App at {DateTime.UtcNow} UTC."
-                );
-            }
-            if (string.Equals(dto.Email, response.Email, StringComparison.OrdinalIgnoreCase))
-            {
-                //     await _emailService.SendEmailAsync(
-                //     response.Email,
-                //     "Login Successful",
-                //     $"<p>Hello {response.FirstName}, you have successfully logged in to RentIn App at {DateTime.UtcNow} UTC.</p>"
-                // );
-                var html = await System.IO.File.ReadAllTextAsync("Templates/LoginNotification.html");
-                var baseUrl = (_configuration["App:BaseUrl"] ?? string.Empty).TrimEnd('/');
-                var resetPasswordUrl = $"{baseUrl}/request/password-reset";
-                var logoUrl = $"{baseUrl}/rentin-mark.png";
-                html = html.Replace("{{FirstName}}", System.Net.WebUtility.HtmlEncode(response.FirstName))
-                           .Replace("{{LoginTime}}", DateTime.UtcNow.ToString("f"))
-                           .Replace("{{ResetPasswordUrl}}", System.Net.WebUtility.HtmlEncode(resetPasswordUrl))
-                           .Replace("{{LogoUrl}}", System.Net.WebUtility.HtmlEncode(logoUrl));
-                await _emailSender.SendEmailAsync(
-                    response.Email,
-                    "Login Notification",
-                    html,
-                    display: "RentIn"
-                );
-            }
-            return Ok(response);
+            var challenge = await _accountService.LoginAsync(dto, cancellationToken);
+            return Ok(challenge);
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -110,6 +63,80 @@ public class AccountsController : ControllerBase
                     "invalid_credentials_or_account"),
                 cancellationToken);
             return Unauthorized(new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("verify-login-otp")]
+    public async Task<IActionResult> VerifyLoginOtp([FromBody] VerifyLoginOtpDto dto, CancellationToken cancellationToken)
+    {
+        if (dto.ChallengeId == Guid.Empty)
+        {
+            return BadRequest(new { error = "A valid verification challenge is required." });
+        }
+
+        try
+        {
+            var response = await _accountService.VerifyLoginOtpAsync(dto.ChallengeId, dto.Code, cancellationToken);
+            await _authAuditService.RecordAsync(
+                HttpContext.CreateAuthAuditRecord(
+                    AuthAuditActorType.Customer,
+                    response.TenantId,
+                    response.Email,
+                    AuthAuditAction.Login,
+                    AuthAuditOutcome.Success,
+                    AuthAuditMethod.Password),
+                cancellationToken);
+            return Ok(response);
+        }
+        catch (LoginOtpException ex)
+        {
+            await _authAuditService.RecordAsync(
+                HttpContext.CreateAuthAuditRecord(
+                    AuthAuditActorType.Customer,
+                    null,
+                    ex.LoginIdentifier,
+                    AuthAuditAction.Login,
+                    AuthAuditOutcome.Failure,
+                    AuthAuditMethod.Password,
+                    "invalid_or_expired_otp"),
+                cancellationToken);
+            return Unauthorized(new { error = ex.Message });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("resend-login-otp")]
+    public async Task<IActionResult> ResendLoginOtp([FromBody] ResendLoginOtpDto dto, CancellationToken cancellationToken)
+    {
+        if (dto.ChallengeId == Guid.Empty)
+        {
+            return BadRequest(new { error = "A valid verification challenge is required." });
+        }
+
+        try
+        {
+            var challenge = await _accountService.ResendLoginOtpAsync(dto.ChallengeId, cancellationToken);
+            return Ok(challenge);
+        }
+        catch (LoginOtpCooldownException ex)
+        {
+            Response.Headers.RetryAfter = ex.RetryAfterSeconds.ToString();
+            return StatusCode(StatusCodes.Status429TooManyRequests, new
+            {
+                error = ex.Message,
+                retryAfterSeconds = ex.RetryAfterSeconds
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
         }
     }
     [HttpPost("google-login")]

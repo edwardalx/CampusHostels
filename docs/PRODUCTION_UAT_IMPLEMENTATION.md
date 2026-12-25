@@ -256,7 +256,7 @@ Password-reset links, payment receipt links, and email logo URLs are built only 
 
 The API refuses to start outside Development/Testing when `App:BaseUrl` is missing or not an absolute URL, so production links cannot silently fall back to UAT.
 
-Transactional email (password reset and login notifications) is sent through `IEmailSender`. Select the provider with `Email__Provider` in `.env.prod`:
+Transactional email (password reset, login OTP, and payment confirmation) is sent through `IEmailSender`. Select the provider with `Email__Provider` in `.env.prod`:
 
 - `Smtp` (default): uses `Smtp__Host`, `Smtp__Port`, `Smtp__EnableSsl`, `Smtp__Username`, `Smtp__Password`, `Smtp__From`, optional `Smtp__Display` and `Smtp__ReplyTo`.
 - `SendGrid`: uses `SendGrid__ApiKey`, `SendGrid__From`, optional `SendGrid__Display` and `SendGrid__ReplyTo`. `SendGrid__From` must be a verified sender (Single Sender Verification or an authenticated domain).
@@ -293,6 +293,16 @@ docker compose --project-name campushostels-prod --env-file .env.prod -f docker-
 ```
 
 A `250`/`Email sent successfully` (SMTP) or `202` (SendGrid) only means the provider accepted the message. If the recipient does not receive it, check the provider's Activity/Sent/Suppressions views and the spam folder, and verify the `From` sender is fully verified.
+
+## Phase 12: Customer login OTP
+
+Non-Google customer login is two-step:
+
+1. `POST /api/accounts/login` verifies the email/phone and password, then emails a 4-digit login code and returns a challenge (no JWT yet).
+2. `POST /api/accounts/verify-login-otp` with `challengeId` and `code` returns the normal auth response/JWT.
+3. `POST /api/accounts/resend-login-otp` sends a new code for the same challenge after a 30-second cooldown.
+
+Security rules: codes are stored only as hashes, expire after 5 minutes (`LoginOtp__ExpirySeconds`, default `300`), are single-use, invalidate older codes when a new login starts, and lock after 5 wrong attempts. Accounts without an email address cannot use password login until an email is added. The customer login no longer sends a login-notification email (the OTP replaces it) and no longer sends a WhatsApp login message; Google OAuth login is unchanged.
 
 ## Rollback and safety rules
 
