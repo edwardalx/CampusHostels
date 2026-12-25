@@ -78,6 +78,9 @@ media/
 # Logs
 *.log
 
+# Dozzle log viewer data (users.yml secrets)
+/dozzle-data/
+
 # Docker
 *.pid
 *.sock

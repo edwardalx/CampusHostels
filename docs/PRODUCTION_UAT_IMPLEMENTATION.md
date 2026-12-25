@@ -313,6 +313,38 @@ Security rules: codes are stored only as hashes, expire after 5 minutes (`LoginO
 - Production API logs use Serilog (console + rolling files under `Logs/`). Check `backend_api` logs for email/OTP/payment diagnostics.
 - Every API response includes an `X-Trace-Id` header; unhandled-exception responses also include `traceId` in the JSON body. To find the matching server log: `docker compose --project-name campushostels-prod --env-file .env.prod -f docker-compose.prod.yml logs backend_api | grep '<trace-id>'`.
 
+## Phase 13: UAT log viewer (Dozzle)
+
+UAT exposes a read-only Dozzle log viewer at `https://campushostels.duckdns.org/logs/`. It is protected by Dozzle's own login, limited to containers in the `campushostels` Compose project, with actions and shell disabled. Docker API access goes through `tecnativa/docker-socket-proxy`, which allows only read-only container/info/event endpoints (`POST` remains disabled). Portainer remains loopback-only and is not routed publicly.
+
+One-time server preparation before the first deploy:
+
+```bash
+cd /home/eobkwaku/jenkins-docker/CampusHostels
+mkdir -p dozzle-data
+docker run --rm -it amir20/dozzle:latest generate admin \
+  --email you@example.com --name "Admin" --user-roles none > dozzle-data/users.yml
+chmod 600 dozzle-data/users.yml
+```
+
+`--user-roles none` grants log viewing only. `dozzle-data/` is Git-ignored; never commit `users.yml`.
+
+After deploying UAT, recreate nginx so it loads the new `/logs/` route, and start the Dozzle services:
+
+```bash
+docker compose --project-name campushostels --env-file .env -f docker-compose.yml \
+  up -d --no-deps --force-recreate nginx dozzle dozzle-socket-proxy
+```
+
+Then open `https://campushostels.duckdns.org/logs/` and sign in. Check services with:
+
+```bash
+docker compose --project-name campushostels --env-file .env -f docker-compose.yml ps dozzle dozzle-socket-proxy
+docker compose --project-name campushostels --env-file .env -f docker-compose.yml logs --tail=50 dozzle dozzle-socket-proxy
+```
+
+Never publish the socket proxy port or Dozzle port directly. For production later, add the same two services to `docker-compose.prod.yml` with `DOZZLE_FILTER: "label=com.docker.compose.project=campushostels-prod"` and a production `./dozzle-data` (separate `users.yml`), add the `/logs/` location to `nginx/production.conf`, deploy, and force-recreate nginx.
+
 ## Rollback and safety rules
 
 - UAT remains the rollback environment; do not point its domain at production.
