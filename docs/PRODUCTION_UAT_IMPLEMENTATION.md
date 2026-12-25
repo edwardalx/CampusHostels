@@ -343,7 +343,7 @@ docker compose --project-name campushostels --env-file .env -f docker-compose.ym
 docker compose --project-name campushostels --env-file .env -f docker-compose.yml logs --tail=50 dozzle dozzle-socket-proxy
 ```
 
-Never publish the socket proxy port or Dozzle port directly. The services use `restart: unless-stopped`, so they start automatically after a server reboot (assuming Docker itself is enabled); `dozzle-data/users.yml` persists and does not need regenerating. The main Jenkins deploy checks that `dozzle-data/users.yml` exists for UAT/production and reloads nginx after `compose up`; `Jenkinsfile.fe` also reloads nginx after frontend/nginx changes.
+Never publish the socket proxy port or Dozzle port directly. The services use `restart: unless-stopped`, so they start automatically after a server reboot (assuming Docker itself is enabled); `dozzle-data/users.yml` persists and does not need regenerating. The main Jenkins deploy checks that `dozzle-data/users.yml` exists for UAT/production, validates nginx configuration, and recreates nginx so updated bind-mounted config files are picked up; `Jenkinsfile.fe` also reloads nginx after frontend/nginx changes.
 
 Production uses the same read-only Dozzle setup at `https://hostel.eobdigital.duckdns.org/logs/`, filtered to `com.docker.compose.project=campushostels-prod` and using its own credentials. One-time setup on the production checkout:
 

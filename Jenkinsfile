@@ -195,9 +195,12 @@ pipeline {
                             compose up -d --remove-orphans
                             sleep 30
 
-                            echo "Reloading nginx configuration..."
-                            compose exec -T nginx nginx -t
-                            compose exec -T nginx nginx -s reload
+                            echo "Validating nginx configuration..."
+                            compose run --rm --no-deps nginx nginx -t
+
+                            # Recreate nginx so bind-mounted config files replaced by git checkout are picked up
+                            echo "Recreating nginx..."
+                            compose up -d --no-deps --force-recreate nginx
 
                             echo "Applying Django migrations..."
                             compose exec -T web python manage.py migrate --noinput
