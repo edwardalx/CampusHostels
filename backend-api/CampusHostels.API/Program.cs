@@ -61,6 +61,19 @@ if (string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("Default
         "ConnectionStrings:DefaultConnection is not set. Set ConnectionStrings__DefaultConnection in the .env file or environment.");
 }
 
+if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+{
+    var appBaseUrl = builder.Configuration["App:BaseUrl"];
+    if (string.IsNullOrWhiteSpace(appBaseUrl) ||
+        !Uri.TryCreate(appBaseUrl, UriKind.Absolute, out var parsedAppBaseUrl) ||
+        (parsedAppBaseUrl.Scheme != Uri.UriSchemeHttps && parsedAppBaseUrl.Scheme != Uri.UriSchemeHttp))
+    {
+        throw new InvalidOperationException(
+            "App:BaseUrl is missing or invalid. Set App__BaseUrl to this environment's public site URL " +
+            "(for example https://hostel.example.com) so email and payment links point to the correct site.");
+    }
+}
+
 #region Core MVC & API
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();

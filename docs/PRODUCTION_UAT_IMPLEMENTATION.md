@@ -247,6 +247,15 @@ Then point the production `db` service at the promoted data directory (or rebuil
 
 ## Phase 11: Email delivery
 
+### Public links (`App__BaseUrl`)
+
+Password-reset links, payment receipt links, and email logo URLs are built only from `App:BaseUrl`. Set it per environment in `.env` / `.env.prod`:
+
+- UAT: `App__BaseUrl=https://campushostels.duckdns.org`
+- Production: `App__BaseUrl=https://hostel.eobdigital.duckdns.org` (or the final custom domain)
+
+The API refuses to start outside Development/Testing when `App:BaseUrl` is missing or not an absolute URL, so production links cannot silently fall back to UAT.
+
 Transactional email (password reset and login notifications) is sent through `IEmailSender`. Select the provider with `Email__Provider` in `.env.prod`:
 
 - `Smtp` (default): uses `Smtp__Host`, `Smtp__Port`, `Smtp__EnableSsl`, `Smtp__Username`, `Smtp__Password`, `Smtp__From`, optional `Smtp__Display` and `Smtp__ReplyTo`.
