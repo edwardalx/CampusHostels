@@ -35,6 +35,7 @@ public class ManagerTokenService : IManagerTokenService
         {
             new Claim(ClaimTypes.Name, manager.FirstName),
             new Claim(ClaimTypes.Email, manager.Email),
+            new Claim("username", manager.Username),
             new Claim(ClaimTypes.Role, "Manager"),
             new Claim("scope", "manager"),
             new Claim("managerId", manager.ManagerId.ToString()),

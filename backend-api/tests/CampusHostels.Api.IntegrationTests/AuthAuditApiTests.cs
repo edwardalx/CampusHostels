@@ -100,6 +100,10 @@ public sealed class AuthAuditApiTests(CampusHostelsApiFactory factory) : IClassF
         var customerLogout = await client.PostAsync("/api/accounts/logout", content: null);
         Assert.Equal(HttpStatusCode.NoContent, customerLogout.StatusCode);
 
+        // A valid customer session hitting the manager logout endpoint must still be a successful logout.
+        var customerOnManagerLogout = await client.PostAsync("/api/managers/logout", content: null);
+        Assert.Equal(HttpStatusCode.NoContent, customerOnManagerLogout.StatusCode);
+
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "invalid-customer-session");
         var failedCustomerLogout = await client.PostAsync("/api/accounts/logout", content: null);
         Assert.Equal(HttpStatusCode.NoContent, failedCustomerLogout.StatusCode);
@@ -107,14 +111,14 @@ public sealed class AuthAuditApiTests(CampusHostelsApiFactory factory) : IClassF
         client.DefaultRequestHeaders.Authorization = null;
         var failedManagerLogin = await client.PostAsJsonAsync("/api/managers/login", new
         {
-            username = managerWithPermission.Username,
+            username = managerWithPermission.Username.ToUpperInvariant(),
             password = "incorrect-password"
         });
         Assert.Equal(HttpStatusCode.Unauthorized, failedManagerLogin.StatusCode);
 
         var successfulManagerLogin = await client.PostAsJsonAsync("/api/managers/login", new
         {
-            username = managerWithPermission.Username,
+            username = managerWithPermission.Username.ToUpperInvariant(),
             password,
             latitude = 5.6037,
             longitude = -0.1870
@@ -125,8 +129,16 @@ public sealed class AuthAuditApiTests(CampusHostelsApiFactory factory) : IClassF
 
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", managerAuth.Token);
-        var managerLogout = await client.PostAsync("/api/managers/logout", content: null);
+        var managerLogout = await client.PostAsJsonAsync("/api/managers/logout", new
+        {
+            latitude = 5.6050,
+            longitude = -0.1900
+        });
         Assert.Equal(HttpStatusCode.NoContent, managerLogout.StatusCode);
+
+        // A valid manager session hitting the customer logout endpoint must still be a successful logout.
+        var managerOnAccountLogout = await client.PostAsync("/api/accounts/logout", content: null);
+        Assert.Equal(HttpStatusCode.NoContent, managerOnAccountLogout.StatusCode);
 
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "invalid-manager-session");
         var failedManagerLogout = await client.PostAsync("/api/managers/logout", content: null);
@@ -160,22 +172,48 @@ public sealed class AuthAuditApiTests(CampusHostelsApiFactory factory) : IClassF
         Assert.NotNull(customerLogoutFailurePage);
         Assert.Single(customerLogoutFailurePage.Events);
 
+        var customerLogoutSuccesses = await client.GetAsync("/api/auth-audit/customers?action=Logout&outcome=Success");
+        Assert.Equal(HttpStatusCode.OK, customerLogoutSuccesses.StatusCode);
+        var customerLogoutSuccessPage = await customerLogoutSuccesses.Content.ReadFromJsonAsync<AuthAuditPageDto>();
+        Assert.NotNull(customerLogoutSuccessPage);
+        Assert.Contains(customerLogoutSuccessPage.Events, item =>
+            item.Outcome == "Success" &&
+            item.LoginIdentifier == customer.Email);
+
         var managerAuditResponse = await client.GetAsync("/api/auth-audit/managers");
         Assert.Equal(HttpStatusCode.OK, managerAuditResponse.StatusCode);
         var managerAuditPage = await managerAuditResponse.Content.ReadFromJsonAsync<AuthAuditPageDto>();
         Assert.NotNull(managerAuditPage);
-        Assert.Contains(managerAuditPage.Events, item => item.Action == "Logout" && item.Outcome == "Success");
+        Assert.Contains(managerAuditPage.Events, item =>
+            item.Action == "Logout" &&
+            item.Outcome == "Success" &&
+            item.LoginIdentifier == managerWithPermission.Username &&
+            item.Latitude == 5.6050 &&
+            item.Longitude == -0.1900);
         Assert.Contains(managerAuditPage.Events, item =>
             item.Action == "Login" &&
             item.Outcome == "Success" &&
+            item.LoginIdentifier == managerWithPermission.Username &&
             item.Latitude == 5.6037 &&
             item.Longitude == -0.1870);
+
+        var managerLoginFailures = await client.GetAsync("/api/auth-audit/managers?action=Login&outcome=Failure");
+        Assert.Equal(HttpStatusCode.OK, managerLoginFailures.StatusCode);
+        var managerLoginFailurePage = await managerLoginFailures.Content.ReadFromJsonAsync<AuthAuditPageDto>();
+        Assert.NotNull(managerLoginFailurePage);
+        var failedManagerLoginEvent = Assert.Single(managerLoginFailurePage.Events);
+        Assert.Equal(managerWithPermission.Username, failedManagerLoginEvent.LoginIdentifier);
 
         var managerLogoutFailures = await client.GetAsync("/api/auth-audit/managers?action=Logout&outcome=Failure");
         Assert.Equal(HttpStatusCode.OK, managerLogoutFailures.StatusCode);
         var managerLogoutFailurePage = await managerLogoutFailures.Content.ReadFromJsonAsync<AuthAuditPageDto>();
         Assert.NotNull(managerLogoutFailurePage);
         Assert.Single(managerLogoutFailurePage.Events);
+
+        var managerLogoutSuccessPage = await (await client.GetAsync("/api/auth-audit/managers?action=Logout&outcome=Success"))
+            .Content.ReadFromJsonAsync<AuthAuditPageDto>();
+        Assert.NotNull(managerLogoutSuccessPage);
+        Assert.Equal(2, managerLogoutSuccessPage.TotalCount);
 
         await using (var scope = factory.Services.CreateAsyncScope())
         {

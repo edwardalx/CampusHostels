@@ -5,7 +5,7 @@ using CampusHostels.API.Application.Services;
 using CampusHostels.API.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace CampusHostels.API.API.Controllers;
 
@@ -33,8 +33,8 @@ public class ManagersController : ControllerBase
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] ManagerLoginDto dto, CancellationToken cancellationToken)
     {
-        var latitude = dto.Latitude is >= -90 and <= 90 ? dto.Latitude : null;
-        var longitude = dto.Longitude is >= -180 and <= 180 ? dto.Longitude : null;
+        var (latitude, longitude) = AuthAuditRecordExtensions.NormalizeCoordinates(dto.Latitude, dto.Longitude);
+        var attemptedIdentifier = dto.Username?.Trim().ToLowerInvariant();
 
         try
         {
@@ -43,7 +43,7 @@ public class ManagersController : ControllerBase
                 HttpContext.CreateAuthAuditRecord(
                     AuthAuditActorType.Manager,
                     response.ManagerId,
-                    dto.Username,
+                    response.Username,
                     AuthAuditAction.Login,
                     AuthAuditOutcome.Success,
                     AuthAuditMethod.Password,
@@ -58,7 +58,7 @@ public class ManagersController : ControllerBase
                 HttpContext.CreateAuthAuditRecord(
                     AuthAuditActorType.Manager,
                     null,
-                    dto.Username,
+                    attemptedIdentifier,
                     AuthAuditAction.Login,
                     AuthAuditOutcome.Failure,
                     AuthAuditMethod.Password,
@@ -74,18 +74,21 @@ public class ManagersController : ControllerBase
     [AllowAnonymous]
     [HttpPost("logout")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> Logout(CancellationToken cancellationToken)
+    public async Task<IActionResult> Logout(
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] LogoutAuditDto? dto,
+        CancellationToken cancellationToken)
     {
         if (!Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
         {
             return NoContent();
         }
 
+        var (latitude, longitude) = AuthAuditRecordExtensions.NormalizeCoordinates(dto?.Latitude, dto?.Longitude);
         var actorType = AuthAuditActorType.Manager;
         Guid? actorId = null;
         var outcome = AuthAuditOutcome.Failure;
         var failureCode = "invalid_or_wrong_session";
-        var loginIdentifier = User.FindFirst(ClaimTypes.Email)?.Value;
+        var loginIdentifier = User.GetAuditLoginIdentifier();
 
         if (User.Identity?.IsAuthenticated == true &&
             User.HasClaim("scope", "manager") &&
@@ -102,6 +105,8 @@ public class ManagersController : ControllerBase
         {
             actorType = AuthAuditActorType.Customer;
             actorId = tenantId;
+            outcome = AuthAuditOutcome.Success;
+            failureCode = null;
         }
 
         await _authAuditService.RecordAsync(
@@ -112,7 +117,9 @@ public class ManagersController : ControllerBase
                 AuthAuditAction.Logout,
                 outcome,
                 AuthAuditMethod.BearerToken,
-                failureCode),
+                failureCode,
+                latitude,
+                longitude),
             cancellationToken);
 
         return NoContent();
@@ -144,7 +151,7 @@ public class ManagersController : ControllerBase
                 HttpContext.CreateAuthAuditRecord(
                     AuthAuditActorType.Manager,
                     managerId,
-                    User.FindFirst(ClaimTypes.Email)?.Value,
+                    User.GetAuditLoginIdentifier(),
                     AuthAuditAction.PasswordReset,
                     AuthAuditOutcome.Success,
                     AuthAuditMethod.BearerToken),

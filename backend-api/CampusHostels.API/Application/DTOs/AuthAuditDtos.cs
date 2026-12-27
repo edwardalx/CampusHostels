@@ -1,5 +1,12 @@
 namespace CampusHostels.API.Application.DTOs;
 
+/// <summary>Optional browser location captured when a session ends.</summary>
+public sealed class LogoutAuditDto
+{
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+}
+
 /// <summary>A recorded authentication or logout event.</summary>
 public sealed record AuthAuditEventDto(
     long Id,

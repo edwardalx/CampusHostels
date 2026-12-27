@@ -74,6 +74,27 @@ export async function changeManagerPassword(payload: ManagerPasswordChangePayloa
   }
 }
 
+function getGrantedBrowserLocation(): Promise<{ latitude: number; longitude: number } | null> {
+  if (!('geolocation' in navigator) || !('permissions' in navigator)) {
+    return Promise.resolve(null)
+  }
+
+  return navigator.permissions
+    .query({ name: 'geolocation' })
+    .then((permission) => {
+      if (permission.state !== 'granted') return null
+      return new Promise<{ latitude: number; longitude: number } | null>((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+          (position) =>
+            resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
+          () => resolve(null),
+          { enableHighAccuracy: true, timeout: 3000, maximumAge: 60000 },
+        )
+      })
+    })
+    .catch(() => null)
+}
+
 export function logoutManager(): Promise<void> {
   const token = getStoredManagerToken()
   localStorage.removeItem('managerToken')
@@ -81,11 +102,18 @@ export function logoutManager(): Promise<void> {
 
   if (!token) return Promise.resolve()
 
-  return fetch(`${baseUrl}/logout`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-    keepalive: true,
-  })
+  // Only send a location when permission was already granted at login; never prompt on logout.
+  return getGrantedBrowserLocation()
+    .then((location) =>
+      fetch(`${baseUrl}/logout`, {
+        method: 'POST',
+        headers: location
+          ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+          : { Authorization: `Bearer ${token}` },
+        body: location ? JSON.stringify(location) : undefined,
+        keepalive: true,
+      }),
+    )
     .then((response) => {
       if (!response.ok) {
         console.error(`Manager logout audit request failed with status ${response.status}`)

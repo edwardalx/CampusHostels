@@ -346,7 +346,7 @@ Roles and permissions are currently listed separately with no mapping between th
 
 ## Authentication Audit
 
-The admin app has separate customer and manager access-log views. Both are protected by the `ViewAuthAudit` manager function; Super Managers can grant that function from manager creation or editing. The API records password and Google login outcomes and server-observed logout requests, including timestamps, attempted identifiers, methods, IP addresses, and user agents. Passwords and tokens are never written to audit records. Events are automatically deleted after 90 days.
+The admin app has separate customer and manager access-log views. Both are protected by the `ViewAuthAudit` manager function; Super Managers can grant that function from manager creation or editing. The API records password and Google login outcomes and server-observed logout requests, including timestamps, identifiers, methods, IP addresses, user agents, and browser-provided location when granted. Manager events record the canonical lowercase username: logins store the stored username on success and the normalized attempt on failure, and logouts read the token's `username` claim (falling back to email for tokens issued before that claim existed). Logout location is only captured when geolocation permission was already granted, and a valid session of either type is always recorded as a successful logout. Passwords and tokens are never written to audit records. Events are automatically deleted after 90 days.
 
 The audit API is available at `GET /api/auth-audit/customers` and `GET /api/auth-audit/managers`; both endpoints support pagination and optional action/outcome filters.
 
