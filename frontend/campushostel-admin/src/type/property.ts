@@ -2,6 +2,7 @@ export interface PropertyCreatePayload {
   name: string
   location: string
   imageUrl?: string
+  imageUrls?: string[]
   noOfUnits?: number
   noOfFloors?: number
   startingPrice?: number
@@ -13,6 +14,7 @@ export interface Property {
   name: string
   location: string
   imageUrl?: string | null
+  imageUrls?: string[]
   noOfUnits?: number | null
   noOfFloors?: number | null
   startingPrice?: number | null

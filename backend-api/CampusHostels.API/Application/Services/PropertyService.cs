@@ -35,6 +35,12 @@ public class PropertyService : IPropertyService
     public async Task<PropertyDto> CreateAsync(PropertyCreateDto dto)
     {
         var entity = _mapper.Map<Property>(dto);
+        var imageUrls = ImageUrlSanitizer.Clean(dto.ImageUrls);
+        foreach (var url in imageUrls)
+        {
+            entity.Images.Add(new Image { PhotoUrl = url });
+        }
+        entity.ImageUrl = imageUrls.FirstOrDefault() ?? entity.ImageUrl;
         await _repo.AddAsync(entity);
         await _repo.SaveChangesAsync();
         return _mapper.Map<PropertyDto>(entity);

@@ -6,6 +6,7 @@ import { FunctionType } from "../type/manager";
 import type { ManagedProperty } from "../type/property";
 import { DashboardSummaryCards } from "./DashboardSummaryCards";
 import { DashboardHeader } from "./DashboardHeader";
+import { ExpiringTenanciesCard } from "./ExpiringTenanciesCard";
 import { OccupancyChart } from "./OccupancyChart";
 import { PropertyHealthPanel } from "./PropertyHealthPanel";
 import { Sidebar } from "./Sidebar";
@@ -53,6 +54,7 @@ export function DashboardPage() {
       <main className="content">
         <DashboardHeader />
         <DashboardSummaryCards />
+        <ExpiringTenanciesCard />
 
         <section className={`main-grid${canManageProperties ? "" : " single-column"}`}>
           <OccupancyChart data={occupancyTrend} />

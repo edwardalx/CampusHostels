@@ -173,7 +173,94 @@ public sealed class ReportsService : IReportsService
                 + await ScopedMaintenance(scope).CountAsync(request => request.CreatedAt > cutoff, cancellationToken);
         }
 
-        return new AlertCountsDto { NewActivity = newActivity, OpenMaintenance = openMaintenance };
+        var today = DateTime.UtcNow.Date;
+        var expiringSoon = await ScopedExpiring(scope, today, 7).CountAsync(cancellationToken);
+
+        return new AlertCountsDto { NewActivity = newActivity, OpenMaintenance = openMaintenance, ExpiringSoon = expiringSoon };
+    }
+
+    public async Task<ExpiringTenanciesResponseDto> GetExpiringTenanciesAsync(
+        ManagerDataScope scope,
+        int withinDays,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken)
+    {
+        var today = DateTime.UtcNow.Date;
+        var expiring = ScopedExpiring(scope, today, withinDays);
+
+        var totalCount = await expiring.CountAsync(cancellationToken);
+
+        // Severity buckets are by whole days left, so count them with date boundaries.
+        var criticalLimit = today.AddDays(8);
+        var warningLimit = today.AddDays(31);
+        var summary = new ExpiringSummaryDto
+        {
+            Critical = await expiring.CountAsync(t => t.ContractEndDate < criticalLimit, cancellationToken),
+            Warning = await expiring.CountAsync(t => t.ContractEndDate >= criticalLimit && t.ContractEndDate < warningLimit, cancellationToken),
+            Notice = await expiring.CountAsync(t => t.ContractEndDate >= warningLimit, cancellationToken)
+        };
+
+        var rows = await expiring
+            .OrderBy(t => t.ContractEndDate)
+            .ThenBy(t => t.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(t => new
+            {
+                t.Id,
+                t.User!.FirstName,
+                t.User.LastName,
+                t.User.PhoneNumber,
+                PropertyName = t.Property!.Name,
+                t.Unit!.RoomNumber,
+                End = t.ContractEndDate!.Value
+            })
+            .ToListAsync(cancellationToken);
+
+        var ids = rows.Select(r => r.Id).ToList();
+        var reminders = (await _db.TenancyReminders
+                .AsNoTracking()
+                .Where(r => ids.Contains(r.TenancyAgreementId))
+                .Select(r => new { r.TenancyAgreementId, r.DaysBefore })
+                .ToListAsync(cancellationToken))
+            .GroupBy(r => r.TenancyAgreementId)
+            .ToDictionary(g => g.Key, g => g.Select(r => r.DaysBefore).OrderByDescending(d => d).ToList());
+
+        var items = rows.Select(row =>
+        {
+            var daysLeft = Math.Max((row.End.Date - today).Days, 0);
+            return new ExpiringTenancyDto
+            {
+                TenancyId = row.Id,
+                TenantName = $"{row.FirstName} {row.LastName}".Trim(),
+                TenantPhone = string.IsNullOrWhiteSpace(row.PhoneNumber) ? null : row.PhoneNumber,
+                PropertyName = row.PropertyName,
+                RoomNumber = row.RoomNumber,
+                ContractEndDate = row.End,
+                DaysLeft = daysLeft,
+                Severity = ExpirySeverity.For(daysLeft),
+                RemindersSent = reminders.GetValueOrDefault(row.Id) ?? []
+            };
+        }).ToList();
+
+        return new ExpiringTenanciesResponseDto
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount,
+            Summary = summary
+        };
+    }
+
+    /// <summary>Active, paid tenancies whose end date falls between today and <paramref name="withinDays"/> days from now.</summary>
+    private IQueryable<Domain.Entities.TenancyAgreement> ScopedExpiring(ManagerDataScope scope, DateTime today, int withinDays)
+    {
+        var limit = today.AddDays(withinDays + 1);
+        return ScopedBookings(scope)
+            .Where(t => t.IsActive && t.TotalAmountPaid != null && t.ContractEndDate != null
+                        && t.ContractEndDate >= today && t.ContractEndDate < limit);
     }
 
     private IQueryable<Domain.Entities.TenancyAgreement> ScopedBookings(ManagerDataScope scope) =>

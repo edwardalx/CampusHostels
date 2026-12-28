@@ -9,6 +9,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.1" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <!-- MIT-licensed image decoding/resizing (ImageSharp needs a paid licence for larger companies). -->
+    <PackageReference Include="SkiaSharp" Version="3.119.1" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.1" />
   </ItemGroup>
 
 </Project>

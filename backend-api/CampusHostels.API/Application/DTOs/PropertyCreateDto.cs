@@ -7,6 +7,8 @@ public class PropertyCreateDto
     public string Name { get; set; } = string.Empty;
     public string Location { get; set; } = string.Empty;
     public string? ImageUrl { get; set; }
+    /// <summary>Up to 10 images; the first is used as the cover image.</summary>
+    public List<string>? ImageUrls { get; set; }
     public int? NoOfUnits { get; set; }
     public int? NoOfFloors { get; set; }
     public decimal? StartingPrice { get; set; }

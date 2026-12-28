@@ -8,8 +8,10 @@ public class InitializePaymentRequest
     [Required]
     public int TenancyId { get; set; }
 
-    [Required]
-    [Range(1, double.MaxValue)]
+    /// <summary>
+    /// Ignored. The amount to pay is always calculated by the server from the unit's price and the tenancy's
+    /// duration (<see cref="CampusHostels.API.Application.Services.TenancyPricing"/>); it is never taken from the client.
+    /// </summary>
     public decimal Amount { get; set; }
 
     [Required]

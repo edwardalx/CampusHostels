@@ -39,9 +39,13 @@ export function Sidebar() {
     return startAlertPolling(managerId)
   }, [managerId])
 
-  // Reports flags activity since it was last opened; Maintenance flags requests still open.
+  // Reports flags new activity plus tenancies ending within 7 days; Maintenance flags requests still open.
   const badgeFor = (label: string) =>
-    label === 'Reports' ? alerts.newActivity : label === 'Maintenance' ? alerts.openMaintenance : 0
+    label === 'Reports'
+      ? alerts.newActivity + alerts.expiringSoon
+      : label === 'Maintenance'
+        ? alerts.openMaintenance
+        : 0
 
   const visibleNavItems = navItems.filter(
     (item) =>

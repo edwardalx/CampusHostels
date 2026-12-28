@@ -32,7 +32,7 @@ public class PaystackService : IPaystackService
         // Paystack expects amount in the smallest currency unit (kobo for NGN)
         var payload = new
         {
-            amount = (int)(Math.Round(amount, 2) * 100m),
+            amount = (long)(Math.Round(amount, 2, MidpointRounding.AwayFromZero) * 100m),
             email,
             reference = clientReference,
             currency = currency,
@@ -64,21 +64,21 @@ public class PaystackService : IPaystackService
         return (authUrl, paystackRef);
     }
 
-    public async Task<(bool IsValid, string? Channel, string? GatewayResponse)> VerifyTransactionAsync(string reference)
+    public async Task<(bool IsValid, string? Channel, string? GatewayResponse, decimal? Amount, string? Currency)> VerifyTransactionAsync(string reference)
     {
         try
         {
-            using var resp = await _http.GetAsync($"transaction/verify/{reference}");
+            using var resp = await _http.GetAsync($"transaction/verify/{Uri.EscapeDataString(reference)}");
             var body = await resp.Content.ReadAsStringAsync();
 
             if (!resp.IsSuccessStatusCode)
-                return (false, null, null);
+                return (false, null, null, null, null);
 
             using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
 
             if (!root.GetProperty("status").GetBoolean())
-                return (false, null, null);
+                return (false, null, null, null, null);
 
             var data = root.GetProperty("data");
 
@@ -112,11 +112,24 @@ public class PaystackService : IPaystackService
                 }
             }
 
-            return (isValid, channel, gatewayResponse);
+            // Paystack reports the amount in the smallest currency unit.
+            decimal? amount = null;
+            if (data.TryGetProperty("amount", out var amountElement) && amountElement.TryGetDecimal(out var minorUnits))
+            {
+                amount = minorUnits / 100m;
+            }
+
+            string? currency = null;
+            if (data.TryGetProperty("currency", out var currencyElement))
+            {
+                currency = currencyElement.GetString();
+            }
+
+            return (isValid, channel, gatewayResponse, amount, currency);
         }
         catch (Exception ex)
         {
-            return (false, null, $"Verification error: {ex.Message}");
+            return (false, null, $"Verification error: {ex.Message}", null, null);
         }
     }
     public Task<bool> ValidateWebhookSignatureAsync(string payload, string signatureHeader)
@@ -126,9 +139,11 @@ public class PaystackService : IPaystackService
         var secret = Encoding.UTF8.GetBytes(_secretKey);
         using var hmac = new HMACSHA512(secret);
         var computed = hmac.ComputeHash(Encoding.UTF8.GetBytes(payload));
-        var computedHex = BitConverter.ToString(computed).Replace("-", string.Empty).ToLowerInvariant();
+        var computedHex = Convert.ToHexStringLower(computed);
 
         var received = signatureHeader?.Trim().ToLowerInvariant() ?? string.Empty;
-        return Task.FromResult(computedHex == received);
+        return Task.FromResult(CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(computedHex),
+            Encoding.UTF8.GetBytes(received)));
     }
 }

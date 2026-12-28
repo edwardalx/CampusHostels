@@ -7,6 +7,7 @@ import { fetchRecentActivity, fetchRecentBookings } from '../services/ReportServ
 import type { ManagerOwnerOption } from '../type/manager'
 import type { ActivityPage, RecentBookingsResponse } from '../type/report'
 import { ActivityFeed } from './ActivityFeed'
+import { ExpiringTenanciesPanel } from './ExpiringTenanciesPanel'
 import { Pagination } from './Pagination'
 import { RecentBookingsTable } from './RecentBookingsTable'
 import { Sidebar } from './Sidebar'
@@ -117,6 +118,8 @@ export function ReportsPage() {
             </label>
           </div>
         )}
+
+        <ExpiringTenanciesPanel ownerId={ownerFilter || undefined} />
 
         <section className="bottom-grid">
           <div>

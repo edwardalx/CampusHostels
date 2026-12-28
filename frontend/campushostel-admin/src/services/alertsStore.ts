@@ -3,11 +3,12 @@ import { getStoredManagerToken } from './ManagerAuthService'
 export interface AlertCounts {
   newActivity: number
   openMaintenance: number
+  expiringSoon: number
 }
 
 const POLL_INTERVAL_MS = 60_000
 
-let counts: AlertCounts = { newActivity: 0, openMaintenance: 0 }
+let counts: AlertCounts = { newActivity: 0, openMaintenance: 0, expiringSoon: 0 }
 let managerId: string | null = null
 let timer: ReturnType<typeof setInterval> | null = null
 const listeners = new Set<() => void>()
@@ -15,7 +16,11 @@ const listeners = new Set<() => void>()
 const lastSeenKey = (id: string) => `reports-last-seen:${id}`
 
 function setCounts(next: AlertCounts) {
-  if (next.newActivity === counts.newActivity && next.openMaintenance === counts.openMaintenance) return
+  if (
+    next.newActivity === counts.newActivity &&
+    next.openMaintenance === counts.openMaintenance &&
+    next.expiringSoon === counts.expiringSoon
+  ) return
   counts = next
   listeners.forEach((listener) => listener())
 }
@@ -45,7 +50,12 @@ export async function refreshAlerts() {
       headers: { Authorization: `Bearer ${getStoredManagerToken()}` },
     })
     if (!response.ok) return
-    setCounts((await response.json()) as AlertCounts)
+    const data = (await response.json()) as Partial<AlertCounts>
+    setCounts({
+      newActivity: data.newActivity ?? 0,
+      openMaintenance: data.openMaintenance ?? 0,
+      expiringSoon: data.expiringSoon ?? 0,
+    })
   } catch {
     // Alerts are best-effort; a failed poll just leaves the previous badges in place.
   }
@@ -64,7 +74,7 @@ export function markActivitySeen(): string | null {
 export function startAlertPolling(id: string) {
   if (managerId !== id) {
     managerId = id
-    counts = { newActivity: 0, openMaintenance: 0 }
+    counts = { newActivity: 0, openMaintenance: 0, expiringSoon: 0 }
   }
   void refreshAlerts()
   if (!timer) timer = setInterval(() => void refreshAlerts(), POLL_INTERVAL_MS)

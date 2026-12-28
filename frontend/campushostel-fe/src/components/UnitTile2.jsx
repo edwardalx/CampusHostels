@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { AlertCircle } from "lucide-react";
+import ImageCarousel from "./ImageCarousel";
 
 export function Tile2({ hostel = {}, unit = {} }) {
   const navigate = useNavigate();
@@ -38,18 +39,15 @@ export function Tile2({ hostel = {}, unit = {} }) {
     >
       {/* Image Container */}
       <div className="relative aspect-video sm:aspect-square overflow-hidden">
-        {unit.imageUrl && (
-          <img
-            src={unit.imageUrl}
-            alt={`Room ${unit.id}`}
-            className={`absolute inset-0 w-full h-full object-cover ${
-              !unit.availability ? "opacity-50 grayscale" : ""
-            }`}
-          />
-        )}
+        <ImageCarousel
+          images={unit.imageUrls}
+          fallbackImage={unit.imageUrl}
+          alt={`Room ${unit.id}`}
+          imageClassName={!unit.availability ? "opacity-50 grayscale" : ""}
+        />
 
         {/* Status Badge - Top Right */}
-        <div className={`absolute top-3 right-3 px-3 py-1.5 rounded-full text-xs font-semibold ${status.color}`}>
+        <div className={`absolute top-3 right-3 z-10 px-3 py-1.5 rounded-full text-xs font-semibold ${status.color}`}>
           {status.label}
         </div>
 

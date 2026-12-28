@@ -1153,3 +1153,40 @@ th {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* ---- Expiring tenancies (colour is paired with a text label everywhere) ---- */
+.expiry-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.expiry-card, .expiry-panel { margin-bottom: 20px; }
+.expiry-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.expiry-badge.critical { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+.expiry-badge.warning { background: #ffedd5; color: #9a3412; border-color: #fdba74; }
+.expiry-badge.notice { background: #fef9c3; color: #854d0e; border-color: #fde047; }
+.expiry-row.critical td:first-child { box-shadow: inset 4px 0 0 #dc2626; }
+.expiry-row.warning td:first-child { box-shadow: inset 4px 0 0 #ea580c; }
+.expiry-row.notice td:first-child { box-shadow: inset 4px 0 0 #ca8a04; }
+.expiry-days { display: block; margin-top: 4px; color: #475569; }
+.expiry-filter { font-size: 0.85rem; color: #475569; }
+.expiry-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.expiry-chip { padding: 2px 8px; border-radius: 999px; background: #e2e8f0; color: #334155; font-size: 0.7rem; font-weight: 700; }
+.expiry-none { color: #64748b; font-size: 0.8rem; }
+
+/* ---- Image uploader ---- */
+.image-uploader { display: flex; flex-direction: column; gap: 8px; }
+.image-uploader-drop { border: 2px dashed #94a3b8; border-radius: 12px; padding: 14px; text-align: center; color: #475569; font-size: 0.85rem; }
+.image-uploader-drop.dragging { border-color: #2563eb; background: #eff6ff; }
+.image-uploader-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.image-uploader-item { display: flex; flex-direction: column; gap: 4px; font-size: 0.7rem; color: #334155; }
+.image-uploader-item img { height: 96px; width: 100%; border-radius: 8px; object-fit: cover; }
+.image-uploader-item.is-cover img { outline: 3px solid #2563eb; }
+.image-uploader-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.image-uploader-actions button { padding: 2px 6px; border-radius: 6px; border: 1px solid #cbd5e1; background: #f8fafc; font-size: 0.7rem; }
+.image-uploader-actions button:disabled { opacity: 0.5; }
+.image-uploader-state.error { color: #b91c1c; }

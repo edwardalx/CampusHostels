@@ -120,3 +120,8 @@ inspect_schema.py
 # SQLite runtime files
 backend-admin/db.sqlite3-wal
 backend-admin/db.sqlite3-shm
+
+# Local SQLite test databases (integration tests use in-memory SQLite; nothing here should be committed)
+*.db
+!**/node_modules/**
+.dotnet-tools/

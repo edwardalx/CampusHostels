@@ -15,7 +15,6 @@ export default function Payments() {
   const [unit, setUnit] = useState("");
   const [email, setEmail] = useState("");
   const [phonenumber, setPhonenumber] = useState("");
-  const [amount, setAmount] = useState("");
   const [duration, setDuration] = useState("");
   const [selectedHostel, setSelectedHostel] = useState(null);
   const { hostelId, roomId } = useParams();
@@ -29,11 +28,12 @@ export default function Payments() {
     amount: "",
     general: "",
   });
-  const cost = (duration / 12) * (selectedHostel ? selectedHostel.cost : 0);
+  // Display only. The server works out the real amount from the room price and the tenancy duration, so the
+  // amount is never sent from here and cannot be changed by the customer.
+  const cost = (duration / 12) * (selectedHostel ? selectedHostel.cost || 0 : 0);
 
   const buildPaymentPayload = (tenancyId) => ({
     tenancyId,
-    amount: amount || cost,
     email: email,
     callbackUrl: "",
     phone: phonenumber,
@@ -43,9 +43,11 @@ export default function Payments() {
     currency: "GHS",
   });
 
+  const tenancyKey = `${hostelId}:${roomId}:${duration}`;
+
   const tenancyPayload = {
     contractStartDate: new Date().toISOString(),
-    contractDurationMonths: duration,
+    contractDurationMonths: Number(duration),
     propertyId: hostelId,
     unitId: roomId,
   };
@@ -73,6 +75,7 @@ export default function Payments() {
       const response = await createTenancy(tenancyPayload);
       const tenancyId = response.id;
       localStorage.setItem("tenancy", tenancyId);
+      localStorage.setItem("tenancyKey", tenancyKey);
       return tenancyId;
     } catch (error) {
       console.error("Error creating tenancy:", error);
@@ -87,7 +90,12 @@ export default function Payments() {
     try {
       setPaymentLoading(true);
       resetErrorMsg();
-      if (!localStorage.getItem("tenancy")) {
+      // Reuse an earlier booking only if it is for this same room and duration: the server prices the
+      // payment from the booking, so a stale one would charge for the wrong period.
+      if (
+        !localStorage.getItem("tenancy") ||
+        localStorage.getItem("tenancyKey") !== tenancyKey
+      ) {
         tenancyId = await handleCreateTenancy();
       } else {
         tenancyId = localStorage.getItem("tenancy");
@@ -99,8 +107,8 @@ export default function Payments() {
       const response = await initailizePayments(buildPaymentPayload(tenancyId));
       window.location.assign(response.authorizationUrl); // Redirect to the payment gateway
       localStorage.removeItem("tenancy");
+      localStorage.removeItem("tenancyKey");
       localStorage.setItem("Reference", JSON.stringify(response.reference));
-      setAmount("");
       setEmail("");
       setPhonenumber("");
       setDuration("");
@@ -329,7 +337,7 @@ export default function Payments() {
                 htmlFor="amount"
                 className="block text-white font-medium mb-1"
               >
-                Amount
+                Amount to pay (GH₵, in full)
               </label>
               <div>
                 {errorMsg.amount && (
@@ -341,9 +349,10 @@ export default function Payments() {
               <input
                 type="number"
                 id="amount"
-                value={selectedHostel ? cost : amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="Enter amount to pay in GH₵"
+                value={cost}
+                readOnly
+                aria-readonly="true"
+                placeholder="Select a duration to see the amount (GH₵)"
                 className="h-14 w-full rounded-2xl border border-white/15 bg-white/10 px-4 text-white placeholder:text-slate-400 focus:border-teal-300 focus:ring-4 focus:ring-teal-400/20 focus:outline-none text-center"
               />
             </div>

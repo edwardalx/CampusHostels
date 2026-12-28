@@ -76,6 +76,36 @@ public class ReportsController : ControllerBase
     }
 
     /// <summary>
+    /// Active tenancies ending within <paramref name="withinDays"/> days, soonest first, with a colour-coding
+    /// severity (Critical 7 days or fewer, Warning up to 30, Notice up to 90) and which reminders were emailed.
+    /// </summary>
+    [HttpGet("expiring-tenancies")]
+    public async Task<IActionResult> GetExpiringTenancies(
+        [FromQuery] Guid? ownerId = null,
+        [FromQuery] int withinDays = 90,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken cancellationToken = default)
+    {
+        if (page < 1 || pageSize < 1 || pageSize > Paging.MaxPageSize)
+        {
+            return BadRequest(new { error = $"page must be at least 1 and pageSize between 1 and {Paging.MaxPageSize}." });
+        }
+
+        if (withinDays is < 1 or > 365)
+        {
+            return BadRequest(new { error = "withinDays must be between 1 and 365." });
+        }
+
+        if (!TryGetScope(ownerId, out var scope, out var denied))
+        {
+            return denied!;
+        }
+
+        return Ok(await _reports.GetExpiringTenanciesAsync(scope!, withinDays, page, pageSize, cancellationToken));
+    }
+
+    /// <summary>
     /// Counts for the in-app alert badges: activity after <paramref name="since"/> and maintenance requests still open.
     /// </summary>
     [HttpGet("alerts")]

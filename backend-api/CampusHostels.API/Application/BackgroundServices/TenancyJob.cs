@@ -1,82 +1,81 @@
 using CampusHostels.API.Infrastructure.Data;
-using CampusHostels.API.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 
 namespace CampusHostels.API.Application.BackgroundServices;
 
+/// <summary>
+/// Daily housekeeping for tenancies. It only touches what has changed: tenancies that are still marked active but
+/// whose end date has passed are closed, and only the units those tenancies belonged to have their beds and
+/// availability recalculated (one grouped query per batch, no per-tenancy queries). Cost therefore grows with the
+/// number of tenancies that ended, not with the total number of tenancies or units.
+/// </summary>
 public class TenancyJob
 {
+    private const int BatchSize = 500;
+
     private readonly ApplicationDbContext _db;
     private readonly ILogger<TenancyJob> _logger;
-    private readonly ITenancyRepository _repo;
-    private readonly IUnitRepository _unitRepo;
+    private readonly TimeProvider _clock;
 
-    public TenancyJob(ApplicationDbContext db, ILogger<TenancyJob> logger, ITenancyRepository repo, IUnitRepository unitRepo)
+    public TenancyJob(ApplicationDbContext db, ILogger<TenancyJob> logger, TimeProvider? clock = null)
     {
         _db = db;
         _logger = logger;
-        _repo = repo;
-        _unitRepo = unitRepo;
+        _clock = clock ?? TimeProvider.System;
     }
 
-    public async Task CheckTenancies()
+    public async Task CheckTenancies(CancellationToken cancellationToken = default)
     {
-        var today = DateTime.UtcNow.Date;
-        _logger.LogDebug("Tenancy check job started at {StartedAt}.", DateTime.UtcNow);
-        var tenancies = _db.TenancyAgreements
-            .Include(t => t.Unit)
-            .Include(t => t.User)
-            .ToList();
-        var paidTenancies = tenancies.Where(t => t.TotalAmountPaid != null);
-        foreach (var tenancy in paidTenancies)
-        {
-            // 🔔 Expiring soon
-            var daysLeft = (tenancy.ContractEndDate - today)?.TotalDays;
+        var today = _clock.GetUtcNow().UtcDateTime.Date;
+        var closed = 0;
 
-            if (daysLeft <= 7 && daysLeft > 0)
-            {
-                _logger.LogInformation(
-                    "Tenancy {TenancyId} for tenant {TenantId} expires in {DaysLeft} days.",
-                    tenancy.Id, tenancy.TenantId, daysLeft);
-            }
-            var activeTenancies = await _repo.GetActiveTenanciesByUnitAsync(tenancy.Unit!.PropertyId, tenancy.UnitId);
-            var unitOfPaid = await _unitRepo.GetByIdAsync(tenancy.UnitId);
-            // var maxNoOfTenants = tenancies.FirstOrDefault()?.Unit?.MaxNoOfPeople ?? 0;
-            var maxNoOfTenants = unitOfPaid!.MaxNoOfPeople ?? 0;
-            var activeTenants = activeTenancies.Count(t => t.ContractEndDate >= today && t.TotalAmountPaid != null);
-            _logger.LogDebug(
-                "Unit {UnitId} has {ActiveTenants} active tenants of {MaxTenants} max while checking tenancy {TenancyId}.",
-                tenancy.UnitId, activeTenants, maxNoOfTenants, tenancy.Id);
-            tenancy.Unit.BedsLeft = tenancy.Unit.MaxNoOfPeople - activeTenants;
-            // ❌ Expired
-            if (tenancy.ContractEndDate < today && tenancy.IsActive)
+        while (true)
+        {
+            // Closed tenancies drop out of this query, so each pass moves on to the next batch.
+            var expired = await _db.TenancyAgreements
+                .Where(t => t.IsActive && t.ContractEndDate != null && t.ContractEndDate < today)
+                .OrderBy(t => t.Id)
+                .Take(BatchSize)
+                .ToListAsync(cancellationToken);
+
+            if (expired.Count == 0) break;
+
+            foreach (var tenancy in expired)
             {
                 tenancy.IsActive = false;
-
-
-                if (activeTenants < maxNoOfTenants && tenancy.Unit != null)
-                {
-                    tenancy.Unit.Availability = true;
-                }
-                // if (tenancy.Unit != null)
-                // {
-                //     tenancy.Unit.Availability = true;
-                // }
-
-                _logger.LogInformation(
-                    "Tenancy {TenancyId} ended for tenant {TenantId}; unit {UnitId} availability is {Availability}.",
-                    tenancy.Id, tenancy.TenantId, tenancy.UnitId, tenancy.Unit?.Availability);
             }
-            if (activeTenants >= maxNoOfTenants && tenancy.Unit != null)
+
+            var unitIds = expired.Select(t => t.UnitId).Distinct().ToList();
+
+            // Paid tenancies still running today, per affected unit.
+            var occupied = await _db.TenancyAgreements
+                .AsNoTracking()
+                .Where(t => unitIds.Contains(t.UnitId) && t.TotalAmountPaid != null && t.ContractEndDate >= today)
+                .GroupBy(t => t.UnitId)
+                .Select(g => new { UnitId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.UnitId, x => x.Count, cancellationToken);
+
+            var units = await _db.Units.Where(u => unitIds.Contains(u.Id)).ToListAsync(cancellationToken);
+            foreach (var unit in units)
             {
-                tenancy.Unit.Availability = false;
+                var max = unit.MaxNoOfPeople ?? 0;
+                var active = occupied.GetValueOrDefault(unit.Id);
+                unit.BedsLeft = max - active;
+                unit.Availability = active < max;
             }
+
+            await _db.SaveChangesAsync(cancellationToken);
+            closed += expired.Count;
         }
-        var allUnits = await _unitRepo.GetAllUnitsAsync();
-        foreach (var unit in allUnits)
+
+        // Units that were never given a bed count start with all beds free.
+        var uninitialised = await _db.Units.Where(u => u.BedsLeft == null).ToListAsync(cancellationToken);
+        foreach (var unit in uninitialised)
         {
-            unit.BedsLeft ??= unit.MaxNoOfPeople;
+            unit.BedsLeft = unit.MaxNoOfPeople;
         }
-        await _db.SaveChangesAsync();
+        if (uninitialised.Count > 0) await _db.SaveChangesAsync(cancellationToken);
+
+        _logger.LogInformation("Tenancy check finished: {Closed} tenancies closed, {Initialised} units initialised.", closed, uninitialised.Count);
     }
 }

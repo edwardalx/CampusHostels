@@ -17,6 +17,13 @@ public interface IReportsService
         int pageSize,
         CancellationToken cancellationToken);
 
+    Task<ExpiringTenanciesResponseDto> GetExpiringTenanciesAsync(
+        ManagerDataScope scope,
+        int withinDays,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken);
+
     Task<AlertCountsDto> GetAlertsAsync(
         ManagerDataScope scope,
         DateTime? since,

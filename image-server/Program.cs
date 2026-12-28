@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
+using ImageServer;
 
 // Local development reads secrets from the git-ignored repository-root .env file.
 // Existing environment variables always win, so Docker/production settings are never overridden.
@@ -72,7 +73,14 @@ builder.Services.AddCors(options =>
 var storageSection = builder.Configuration.GetSection("Storage");
 var storageRoot = Path.GetFullPath(storageSection["RootPath"] ?? "/campus-hostels");
 var publicBaseUrl = (storageSection["PublicBaseUrl"] ?? "http://images.campushostels.duckdns.org/campus-hostels").TrimEnd('/');
-var maxFileSizeBytes = storageSection.GetValue<long?>("MaxFileSizeBytes") ?? 5 * 1024 * 1024;
+var maxFileSizeBytes = storageSection.GetValue<long?>("MaxFileSizeBytes") ?? 12 * 1024 * 1024;
+var imageOptions = new ImageProcessingOptions(
+    MaxEdgePx: storageSection.GetValue<int?>("MaxEdgePx") ?? 1600,
+    MinLongEdgePx: storageSection.GetValue<int?>("MinLongEdgePx") ?? 800,
+    MinShortEdgePx: storageSection.GetValue<int?>("MinShortEdgePx") ?? 480,
+    Quality: storageSection.GetValue<int?>("WebpQuality") ?? 82);
+// Decoding is memory-hungry, so only a couple of uploads are processed at once.
+var processingGate = new SemaphoreSlim(2);
 var allowedExtensions = new HashSet<string>(
     storageSection.GetSection("AllowedExtensions").Get<string[]>() ?? [".jpg", ".jpeg", ".png", ".webp"],
     StringComparer.OrdinalIgnoreCase);
@@ -86,6 +94,13 @@ foreach (var category in categories)
 }
 
 var app = builder.Build();
+
+// One-off tidy-up of images uploaded before resizing existed:  dotnet ImageServer.dll --normalize [--apply]
+// Without --apply it only reports what would change. Files keep their name and format, so saved links still work.
+if (args.Contains("--normalize"))
+{
+    return NormalizeExisting(storageRoot, categories, imageOptions, apply: args.Contains("--apply"));
+}
 
 app.UseCors("UploadClients");
 app.UseAuthentication();
@@ -135,8 +150,25 @@ app.MapPost("/campus-hostels/{category}/upload", async (string category, HttpReq
 
     // Optional "name" form field (e.g. "Chiss Towers" or "Chiss Towers room 12") makes the
     // stored file identifiable: chiss-towers-room-12-1.jpg, -2.jpg, ... Falls back to a GUID.
+    // Check the content really is an image, then standardise it (orientation, size, format, no metadata).
+    ProcessedImage processed;
+    await processingGate.WaitAsync();
+    try
+    {
+        await using var upload = file.OpenReadStream();
+        processed = ImageProcessor.Process(upload, imageOptions);
+    }
+    catch (ImageRejectedException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+    finally
+    {
+        processingGate.Release();
+    }
+
     var slug = Slugify(form["name"].ToString());
-    var extensionLower = extension.ToLowerInvariant();
+    var extensionLower = processed.Extension;
     string fileName;
     FileStream? stream = null;
 
@@ -165,14 +197,16 @@ app.MapPost("/campus-hostels/{category}/upload", async (string category, HttpReq
 
     await using (stream)
     {
-        await file.CopyToAsync(stream);
+        await stream.WriteAsync(processed.Bytes);
     }
 
     // "path" is environment-independent; clients should store it and prefix their own image host.
     return Results.Ok(new
     {
         url = $"{publicBaseUrl}/{category}/{fileName}",
-        path = $"/campus-hostels/{category}/{fileName}"
+        path = $"/campus-hostels/{category}/{fileName}",
+        width = processed.Width,
+        height = processed.Height
     });
 }).RequireAuthorization("RequireManager");
 
@@ -219,6 +253,50 @@ static void LoadDotEnv(string path)
     }
 }
 
+static int NormalizeExisting(string storageRoot, IEnumerable<string> categories, ImageProcessingOptions options, bool apply)
+{
+    var changed = 0;
+    var failed = 0;
+    foreach (var category in categories)
+    {
+        var folder = Path.Combine(storageRoot, category);
+        if (!Directory.Exists(folder)) continue;
+
+        foreach (var path in Directory.EnumerateFiles(folder))
+        {
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+            if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp")) continue;
+
+            try
+            {
+                byte[] original = File.ReadAllBytes(path);
+                if (!ImageProcessor.NeedsNormalising(new MemoryStream(original), options)) continue;
+
+                changed++;
+                if (!apply)
+                {
+                    Console.WriteLine($"would normalise {category}/{Path.GetFileName(path)} ({original.Length / 1024} KB)");
+                    continue;
+                }
+
+                var result = ImageProcessor.Process(new MemoryStream(original), options, keepOriginalFormat: true);
+                File.WriteAllBytes(path, result.Bytes);
+                Console.WriteLine($"normalised {category}/{Path.GetFileName(path)}: {original.Length / 1024} KB -> {result.Bytes.Length / 1024} KB ({result.Width}x{result.Height})");
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                Console.WriteLine($"skipped {category}/{Path.GetFileName(path)}: {ex.Message}");
+            }
+        }
+    }
+
+    Console.WriteLine(apply
+        ? $"Done: {changed - failed} normalised, {failed} skipped."
+        : $"Dry run: {changed} images would change. Re-run with --apply (after backing up the storage folder) to rewrite them.");
+    return failed == 0 ? 0 : 1;
+}
+
 static string Slugify(string? value)
 {
     if (string.IsNullOrWhiteSpace(value)) return "";
@@ -233,3 +311,4 @@ static string Slugify(string? value)
 }
 
 app.Run();
+return 0;

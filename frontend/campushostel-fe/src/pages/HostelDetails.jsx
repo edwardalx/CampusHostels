@@ -6,7 +6,7 @@ import {
 import { useParams } from "react-router-dom";
 import { SkeletonCard } from "../components/SkeletonCard";
 import { Tile } from "../components/UnitTile";
-import { resolveImageUrl } from "../utils/imageUrl";
+import ImageCarousel from "../components/ImageCarousel";
 import {
   ArrowLeft,
   MapPin,
@@ -100,6 +100,8 @@ export default function HostelDetails() {
     fetchReviews();
   }, [selectedHostel?.id]);
 
+  const hasHostelImages = Boolean(selectedHostel?.imageUrls?.length || selectedHostel?.imageUrl);
+
   if (loading) {
     return (
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-4 px-4 py-8 sm:grid-cols-2 sm:gap-5 sm:px-6 sm:py-12 lg:grid-cols-3 lg:gap-6 lg:px-8 xl:grid-cols-4">
@@ -146,20 +148,19 @@ export default function HostelDetails() {
           )}
           {!selectedHostel && <p className="p-6 text-secondary-gray">No hostel found.</p>}
 
-          {selectedHostel?.imageUrl && (
+          {hasHostelImages && (
             <div className="relative aspect-[16/10] max-h-[440px] w-full overflow-hidden bg-slate-200 sm:aspect-[21/9]">
-              <img
-                src={resolveImageUrl(selectedHostel.imageUrl)}
+              <ImageCarousel
+                images={selectedHostel.imageUrls}
+                fallbackImage={selectedHostel.imageUrl}
                 alt={selectedHostel.name}
-                className="h-full w-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-ink/40 to-transparent"></div>
             </div>
           )}
 
           {/* Property Header Info */}
           {selectedHostel && (
-            <div className={`relative border-b border-slate-200 bg-white ${selectedHostel.imageUrl ? "-mt-6 rounded-t-[2rem] sm:mt-0 sm:rounded-none" : ""}`}>
+            <div className={`relative border-b border-slate-200 bg-white ${hasHostelImages ? "-mt-6 rounded-t-[2rem] sm:mt-0 sm:rounded-none" : ""}`}>
               <div className="mx-auto max-w-7xl px-5 py-6 sm:px-6 sm:py-8 lg:px-8">
                 {/* Name and Location */}
                 <div className="mb-6">

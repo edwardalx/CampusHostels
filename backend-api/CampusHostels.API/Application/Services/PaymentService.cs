@@ -60,8 +60,13 @@ public class PaymentService : IPaymentService
             .FirstOrDefaultAsync(t => t.Id == request.TenancyId)
             ?? throw new InvalidOperationException($"Tenancy {request.TenancyId} not found.");
 
-        if (request.Amount <= 0)
-            throw new ArgumentException("Payment amount must be greater than zero.");
+        // The customer does not choose the amount: it is the full rent for the booked duration, less anything
+        // already paid. request.Amount is deliberately ignored.
+        var annualCost = tenancy.Unit?.Cost
+            ?? throw new InvalidOperationException("This room does not have a price set yet.");
+        var amountDue = TenancyPricing.TotalRent(annualCost, tenancy.ContractDurationMonths) - (tenancy.TotalAmountPaid ?? 0m);
+        if (amountDue <= 0)
+            throw new InvalidOperationException("This tenancy has already been paid in full.");
 
         if (request.UnitId != null && request.UnitId != tenancy.UnitId)
             throw new InvalidOperationException("Unit ID is not valid for this tenancy.");
@@ -88,7 +93,7 @@ public class PaymentService : IPaymentService
         {
             TenancyAgreementId = request.TenancyId,
             UnitId = tenancy.UnitId,
-            Amount = request.Amount,
+            Amount = amountDue,
             TenantId = tenancy.TenantId,
             Channel = request.Provider?.ToString() ?? "unknown",
             Phone = request.Phone ?? throw new InvalidOperationException("Tenant phone number is required."),
@@ -112,7 +117,7 @@ public class PaymentService : IPaymentService
         };
 
         var (authUrl, paystackRef) = await _paystack.InitializeTransactionAsync(
-            request.Amount,
+            amountDue,
             request.Email,
             request.CallbackUrl,
             payment.Reference,
@@ -192,16 +197,35 @@ public class PaymentService : IPaymentService
             return MapToDto(payment);
         }
 
-        var (isValid, actualChannel, _) = await _paystack.VerifyTransactionAsync(reference);
+        var (isValid, actualChannel, _, paidAmount, paidCurrency) = await _paystack.VerifyTransactionAsync(reference);
 
         if (!string.IsNullOrEmpty(actualChannel))
             payment.Channel = actualChannel;
+
+        // The amount is chosen by the client when the payment is initialised, so never trust it on its own:
+        // Paystack must confirm that exactly this amount, in this currency, was actually charged.
+        if (isValid && !ChargeMatches(payment, paidAmount, paidCurrency))
+        {
+            _logger.LogWarning(
+                "Payment {PaymentId} rejected: Paystack charged {PaidAmount} {PaidCurrency} but {Expected} {ExpectedCurrency} was expected.",
+                payment.Id, paidAmount, paidCurrency, payment.Amount, payment.Currency);
+            isValid = false;
+        }
 
         if (!isValid)
         {
             payment.Status = PaymentStatus.Failed;
             payment.PaidAt = DateTime.UtcNow;
-            await _db.SaveChangesAsync();
+            payment.ConcurrencyStamp = Guid.NewGuid();
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Another verification got there first; report whatever it recorded.
+                return await ReloadAsDtoAsync(payment);
+            }
             _logger.LogWarning(
                 "Payment {PaymentId} verification failed for tenant {TenantId}.",
                 payment.Id,
@@ -211,6 +235,7 @@ public class PaymentService : IPaymentService
 
         payment.Status = PaymentStatus.Success;
         payment.PaidAt = DateTime.UtcNow;
+        payment.ConcurrencyStamp = Guid.NewGuid();
 
         var tenancy = await _db.TenancyAgreements
             .Include(t => t.Unit)
@@ -246,8 +271,17 @@ public class PaymentService : IPaymentService
 
         summary.AmountLeft = Math.Max(totalRent - summary.TotalAmountPaid, 0m);
 
-
-        await _db.SaveChangesAsync();
+        try
+        {
+            // One transaction: the payment status and the tenancy credit are saved together, and the
+            // concurrency stamp makes the loser of a race fail here instead of crediting twice.
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _logger.LogInformation("Payment {PaymentId} was verified concurrently; skipping duplicate credit.", payment.Id);
+            return await ReloadAsDtoAsync(payment);
+        }
 
         _logger.LogInformation(
             "Payment {PaymentId} verified for tenant {TenantId}: {Amount} {Currency}.",
@@ -264,6 +298,22 @@ public class PaymentService : IPaymentService
         await SendPaymentConfirmationAsync(payment, tenancy, summary, tenant);
 
         return MapToDto(payment);
+    }
+
+    private static bool ChargeMatches(Payment payment, decimal? paidAmount, string? paidCurrency)
+        => paidAmount is not null
+           && paidAmount.Value == Math.Round(payment.Amount, 2, MidpointRounding.AwayFromZero)
+           && string.Equals(paidCurrency, payment.Currency, StringComparison.OrdinalIgnoreCase);
+
+    private async Task<PaymentDto> ReloadAsDtoAsync(Payment payment)
+    {
+        foreach (var entry in _db.ChangeTracker.Entries().ToList())
+        {
+            entry.State = EntityState.Detached;
+        }
+
+        var current = await _db.Payments.AsNoTracking().FirstAsync(p => p.Id == payment.Id);
+        return MapToDto(current);
     }
 
     private async Task SendPaymentConfirmationAsync(

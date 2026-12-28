@@ -4,15 +4,14 @@
  * Property card: image with favourite button and rating chip, name, location and price.
  *
  * Props:
- * - hostel: { id, name, location, startingPrice, averageRating, imageUrl }
+ * - hostel: { id, name, location, startingPrice, averageRating, imageUrl, imageUrls }
  * - onLike: (hostel) => void
  * - userLikedHostels: number[] - ids the signed-in user has favourited
  */
 
-import { useState } from "react";
 import { Heart, Home, MapPin, Star } from "lucide-react";
-import { Link } from "react-router-dom";
-import { resolveImageUrl } from "../utils/imageUrl";
+import { Link, useNavigate } from "react-router-dom";
+import ImageCarousel from "./ImageCarousel";
 
 export default function HostelCard({
   hostel = {
@@ -26,37 +25,32 @@ export default function HostelCard({
   onLike = () => {},
   userLikedHostels = [],
 }) {
-  const [imageFailed, setImageFailed] = useState(false);
+  const navigate = useNavigate();
   const isLiked = userLikedHostels?.includes(hostel.id);
-  const imageSrc = resolveImageUrl(hostel.imageUrl);
   const hasRating = hostel.averageRating > 0;
 
   return (
     <article className="card card-hover flex h-full flex-col overflow-hidden">
       {/* Image */}
       <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
-        <Link to={`/hostel/${hostel.id}`} className="block h-full" aria-label={`View ${hostel.name}`}>
-          {imageSrc && !imageFailed ? (
-            <img
-              src={imageSrc}
-              alt={hostel.name}
-              loading="lazy"
-              onError={() => setImageFailed(true)}
-              className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
-            />
-          ) : (
+        <ImageCarousel
+          images={hostel.imageUrls}
+          fallbackImage={hostel.imageUrl}
+          alt={hostel.name}
+          onImageClick={() => navigate(`/hostel/${hostel.id}`)}
+          fallback={
             <div className="grid h-full w-full place-items-center bg-hero-gradient">
               <Home size={40} className="text-white/60" aria-hidden="true" />
             </div>
+          }
+        >
+          {hasRating && (
+            <span className="pointer-events-none absolute top-3 left-3 z-10 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-bold text-ink shadow-sm backdrop-blur">
+              <Star size={13} className="fill-amber-400 text-amber-400" aria-hidden="true" />
+              {Number(hostel.averageRating).toFixed(1)}
+            </span>
           )}
-        </Link>
-
-        {hasRating && (
-          <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-bold text-ink shadow-sm backdrop-blur">
-            <Star size={13} className="fill-amber-400 text-amber-400" aria-hidden="true" />
-            {Number(hostel.averageRating).toFixed(1)}
-          </span>
-        )}
+        </ImageCarousel>
 
         <button
           type="button"

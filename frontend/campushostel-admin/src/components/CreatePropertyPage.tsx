@@ -8,6 +8,8 @@ import {
 } from "../services/ManagerAuthService";
 import { uploadPropertyImage } from "../services/ImageService";
 import { createProperty } from "../services/PropertyService";
+import { uploadAll, type PickedImage } from "../services/imagePicker";
+import { ImageUploader } from "./ImageUploader";
 
 export function CreatePropertyPage() {
   const { manager } = useAuth();
@@ -20,8 +22,7 @@ export function CreatePropertyPage() {
   const [startingPrice, setStartingPrice] = useState("");
   const [owners, setOwners] = useState<ManagerOwnerOption[]>([]);
   const [ownerManagerId, setOwnerManagerId] = useState("");
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [images, setImages] = useState<PickedImage[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "uploading" | "saving">("idle");
 
@@ -48,10 +49,8 @@ export function CreatePropertyPage() {
     return <Navigate to="/" replace />;
   }
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0] ?? null;
-    setImageFile(file);
-    setPreviewUrl(file ? URL.createObjectURL(file) : null);
+  function updateImage(id: string, patch: Partial<PickedImage>) {
+    setImages((current) => current.map((image) => (image.id === id ? { ...image, ...patch } : image)));
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -59,18 +58,19 @@ export function CreatePropertyPage() {
     setError(null);
 
     try {
-      let imageUrl: string | undefined;
+      let imageUrls: string[] = [];
 
-      if (imageFile) {
+      if (images.length > 0) {
         setStatus("uploading");
-        imageUrl = await uploadPropertyImage(imageFile, name);
+        imageUrls = await uploadAll(images, uploadPropertyImage, () => name, updateImage);
       }
 
       setStatus("saving");
       await createProperty({
         name,
         location,
-        imageUrl,
+        imageUrl: imageUrls[0],
+        imageUrls,
         noOfUnits: noOfUnits ? Number(noOfUnits) : undefined,
         noOfFloors: noOfFloors ? Number(noOfFloors) : undefined,
         startingPrice: startingPrice ? Number(startingPrice) : undefined,
@@ -177,23 +177,12 @@ export function CreatePropertyPage() {
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
-          Property image
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-slate-900 outline-none focus:border-slate-500"
-            onChange={handleFileChange}
-          />
-        </label>
-
-        {previewUrl && (
-          <img
-            src={previewUrl}
-            alt="Property preview"
-            className="h-40 w-full rounded-lg object-cover"
-          />
-        )}
+        <ImageUploader
+          label="Property images"
+          images={images}
+          onChange={setImages}
+          disabled={isSubmitting}
+        />
 
         {error && <p className="text-sm text-red-600">{error}</p>}
 

@@ -23,7 +23,7 @@ public class EfPropertyRepository : IPropertyRepository
 
     public async Task<IEnumerable<Property>> GetAllAsync()
     {
-        return await _db.Properties.AsNoTracking().OrderBy(p => p.Id).ToListAsync();
+        return await _db.Properties.AsNoTracking().Include(p => p.Images).OrderBy(p => p.Id).ToListAsync();
     }
 
     public Task<int> CountAsync(CancellationToken cancellationToken = default) =>
@@ -32,6 +32,7 @@ public class EfPropertyRepository : IPropertyRepository
     public async Task<IEnumerable<Property>> GetPageAsync(int skip, int pageSize, CancellationToken cancellationToken = default) =>
         await _db.Properties
             .AsNoTracking()
+            .Include(property => property.Images)
             .OrderBy(property => property.Id)
             .Skip(skip)
             .Take(pageSize)
@@ -54,7 +55,7 @@ public class EfPropertyRepository : IPropertyRepository
 
     public async Task<Property?> GetByIdAsync(int id)
     {
-        return await _db.Properties.FindAsync(id);
+        return await _db.Properties.Include(p => p.Images).FirstOrDefaultAsync(p => p.Id == id);
     }
 
     public async Task SaveChangesAsync()

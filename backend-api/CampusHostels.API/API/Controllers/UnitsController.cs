@@ -86,13 +86,13 @@ public class UnitsController : ControllerBase
 
         var unit = _mapper.Map<Domain.Entities.Unit>(dto);
         unit.PropertyId = propertyId;
-        var imageUrls = (dto.ImageUrls ?? []).Where(u => !string.IsNullOrWhiteSpace(u)).ToList();
+        var imageUrls = Application.Services.ImageUrlSanitizer.Clean(dto.ImageUrls);
         foreach (var url in imageUrls)
         {
             unit.Images.Add(new Domain.Entities.Image { PhotoUrl = url });
         }
         // Keep the single ImageUrl (used as the thumbnail/fallback) in sync with the first image.
-        unit.ImageUrl ??= imageUrls.FirstOrDefault();
+        unit.ImageUrl = imageUrls.FirstOrDefault() ?? unit.ImageUrl;
         await _repo.AddAsync(unit);
         await _repo.SaveChangesAsync();
         return CreatedAtAction(nameof(Get), new { propertyId = propertyId, unitId = unit.Id }, _mapper.Map<UnitDto>(unit));

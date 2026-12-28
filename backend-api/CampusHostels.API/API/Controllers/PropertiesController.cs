@@ -160,6 +160,13 @@ public class PropertiesController : ControllerBase
         }
 
         var entity = _mapper.Map<Domain.Entities.Property>(dto);
+        var imageUrls = Application.Services.ImageUrlSanitizer.Clean(dto.ImageUrls);
+        foreach (var url in imageUrls)
+        {
+            entity.Images.Add(new Domain.Entities.Image { PhotoUrl = url });
+        }
+        // The single ImageUrl is the cover/thumbnail: keep it in step with the first image.
+        entity.ImageUrl = imageUrls.FirstOrDefault() ?? entity.ImageUrl;
         await _repo.AddAsync(entity);
         await _repo.SaveChangesAsync();
         var read = _mapper.Map<PropertyDto>(entity);

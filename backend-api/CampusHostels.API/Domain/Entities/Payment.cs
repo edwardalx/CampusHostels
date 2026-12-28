@@ -17,6 +17,13 @@ public class Payment
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? PaidAt { get; set; }
 
+    /// <summary>
+    /// Optimistic-concurrency token. Changed whenever the payment is verified so that two simultaneous
+    /// verifications (webhook + browser callback) cannot both credit the tenancy.
+    /// </summary>
+    [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+    public Guid ConcurrencyStamp { get; set; } = Guid.NewGuid();
+
     public int UnitId { get; set; }
     public Unit? Unit { get; set; }
     public Guid TenantId { get; set; }

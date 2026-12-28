@@ -6,6 +6,8 @@ import type { ManagedProperty } from "../type/property";
 import { fetchManagedProperties } from "../services/PropertyService";
 import { uploadUnitImage } from "../services/ImageService";
 import { createUnit } from "../services/UnitService";
+import { uploadAll, type PickedImage } from "../services/imagePicker";
+import { ImageUploader } from "./ImageUploader";
 
 const unitTypes = ["Single", "Double", "Triple", "Quad"];
 
@@ -21,8 +23,7 @@ export function CreateUnitPage() {
   const [cost, setCost] = useState("");
   const [maxNoOfPeople, setMaxNoOfPeople] = useState("");
   const [unitType, setUnitType] = useState("Single");
-  const [imageFiles, setImageFiles] = useState<File[]>([]);
-  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+  const [images, setImages] = useState<PickedImage[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "uploading" | "saving">("idle");
 
@@ -45,17 +46,8 @@ export function CreateUnitPage() {
   if (!manager) return <Navigate to="/login" replace />;
   if (!canManage) return <Navigate to="/" replace />;
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
-    setImageFiles((current) => [...current, ...files]);
-    setPreviewUrls((current) => [...current, ...files.map((file) => URL.createObjectURL(file))]);
-    e.target.value = "";
-  }
-
-  function removeImage(index: number) {
-    URL.revokeObjectURL(previewUrls[index]);
-    setImageFiles((current) => current.filter((_, i) => i !== index));
-    setPreviewUrls((current) => current.filter((_, i) => i !== index));
+  function updateImage(id: string, patch: Partial<PickedImage>) {
+    setImages((current) => current.map((image) => (image.id === id ? { ...image, ...patch } : image)));
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -63,15 +55,13 @@ export function CreateUnitPage() {
     setError(null);
 
     try {
-      const imageUrls: string[] = [];
+      let imageUrls: string[] = [];
 
-      if (imageFiles.length > 0) {
+      if (images.length > 0) {
         setStatus("uploading");
         const propertyName = properties.find((p) => String(p.id) === propertyId)?.name ?? "";
         const imageName = `${propertyName} room ${roomNumber}`;
-        for (const file of imageFiles) {
-          imageUrls.push(await uploadUnitImage(file, imageName));
-        }
+        imageUrls = await uploadAll(images, uploadUnitImage, () => imageName, updateImage);
       }
 
       setStatus("saving");
@@ -193,39 +183,12 @@ export function CreateUnitPage() {
           />
         </label>
 
-        <label className={labelClass}>
-          Unit images
-          <input
-            type="file"
-            multiple
-            accept="image/png,image/jpeg,image/webp"
-            className={inputClass}
-            onChange={handleFileChange}
-          />
-        </label>
-
-        {previewUrls.length > 0 && (
-          <div className="grid grid-cols-3 gap-2">
-            {previewUrls.map((url, index) => (
-              <div key={url} className="relative">
-                <img
-                  src={url}
-                  alt={`Unit preview ${index + 1}`}
-                  className="h-24 w-full rounded-lg object-cover"
-                />
-                <button
-                  type="button"
-                  aria-label={`Remove image ${index + 1}`}
-                  className="absolute right-1 top-1 rounded-full bg-black/60 px-2 text-xs text-white"
-                  onClick={() => removeImage(index)}
-                  disabled={isSubmitting}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        <ImageUploader
+          label="Unit images"
+          images={images}
+          onChange={setImages}
+          disabled={isSubmitting}
+        />
 
         {error && <p className="text-sm text-red-600">{error}</p>}
 

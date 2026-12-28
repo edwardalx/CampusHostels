@@ -16,7 +16,7 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225202242_AddLoginOtpChallenges";
+    public override string LastMigrationId => "20261228230333_AddTenancyRemindersAndPaymentConcurrency";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -473,6 +473,10 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Channel")
                     .HasColumnType("text");
 
+                b.Property<Guid>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -673,7 +677,34 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("UnitId");
 
+                b.HasIndex("IsActive", "ContractEndDate");
+
                 b.ToTable("TenancyAgreements");
+            });
+
+        modelBuilder.Entity("CampusHostels.API.Domain.Entities.TenancyReminder", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<int>("DaysBefore")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("SentAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("TenancyAgreementId")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenancyAgreementId", "DaysBefore")
+                    .IsUnique();
+
+                b.ToTable("TenancyReminders");
             });
 
         modelBuilder.Entity("CampusHostels.API.Domain.Entities.Unit", b =>
@@ -976,6 +1007,17 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Unit");
 
                 b.Navigation("User");
+            });
+
+        modelBuilder.Entity("CampusHostels.API.Domain.Entities.TenancyReminder", b =>
+            {
+                b.HasOne("CampusHostels.API.Domain.Entities.TenancyAgreement", "TenancyAgreement")
+                    .WithMany()
+                    .HasForeignKey("TenancyAgreementId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("TenancyAgreement");
             });
 
         modelBuilder.Entity("CampusHostels.API.Domain.Entities.Unit", b =>

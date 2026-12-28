@@ -14,6 +14,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<Unit> Units { get; set; }
     public DbSet<Image> Images { get; set; }
     public DbSet<TenancyAgreement> TenancyAgreements { get; set; }
+    public DbSet<TenancyReminder> TenancyReminders { get; set; }
     public DbSet<Payment> Payments { get; set; }
     public DbSet<PaymentSummary> PaymentSummaries { get; set; }
     public DbSet<Message> Messages { get; set; }
@@ -101,6 +102,16 @@ public class ApplicationDbContext : DbContext
             // map one-to-many with payments
             entity.HasMany(e => e.Payments).WithOne(p => p.TenancyAgreement).HasForeignKey(p => p.TenancyAgreementId).OnDelete(DeleteBehavior.SetNull);
             entity.HasOne(e => e.User).WithMany().HasForeignKey(e => e.TenantId).HasPrincipalKey(u => u.TenantId).OnDelete(DeleteBehavior.Restrict);
+            // Daily jobs and the expiry report only ever look at active tenancies ordered by end date.
+            entity.HasIndex(e => new { e.IsActive, e.ContractEndDate });
+        });
+
+        modelBuilder.Entity<TenancyReminder>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasOne(e => e.TenancyAgreement).WithMany().HasForeignKey(e => e.TenancyAgreementId).OnDelete(DeleteBehavior.Cascade);
+            // The unique pair is what makes the daily job safe to re-run: a reminder can only be recorded once.
+            entity.HasIndex(e => new { e.TenancyAgreementId, e.DaysBefore }).IsUnique();
         });
 
         modelBuilder.Entity<ManagerPushSubscription>(entity =>

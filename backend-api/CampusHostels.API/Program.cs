@@ -375,8 +375,18 @@ if (!app.Environment.IsEnvironment("Testing"))
 
     recurringJobManager.AddOrUpdate<TenancyJob>(
         "tenancy-check-job",
-        job => job.CheckTenancies(),
+        job => job.CheckTenancies(CancellationToken.None),
         app.Environment.IsDevelopment() ? Cron.Minutely : Cron.Daily, // use Daily later
+        new RecurringJobOptions
+        {
+            TimeZone = TimeZoneInfo.Utc
+        });
+
+    // Service reminders about an ending tenancy (3 months, 1 month, 1 week, 1 day). Idempotent, so a daily run is enough.
+    recurringJobManager.AddOrUpdate<TenancyReminderJob>(
+        "tenancy-reminder-job",
+        job => job.SendDueReminders(CancellationToken.None),
+        Cron.Daily(8),
         new RecurringJobOptions
         {
             TimeZone = TimeZoneInfo.Utc
@@ -437,9 +447,15 @@ app.UseCors("AllowReactApp");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-if (!app.Environment.IsEnvironment("Testing"))
+// The job dashboard exposes job arguments and lets people re-run jobs, so it is off unless explicitly enabled
+// (Hangfire:DashboardEnabled=true) and, when on, only reachable from the machine itself.
+if (!app.Environment.IsEnvironment("Testing")
+    && (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Hangfire:DashboardEnabled")))
 {
-    app.UseHangfireDashboard();
+    app.UseHangfireDashboard("/hangfire", new DashboardOptions
+    {
+        Authorization = [new Hangfire.Dashboard.LocalRequestsOnlyAuthorizationFilter()]
+    });
 }
 
 await SuperManagerBootstrap.RunAsync(app.Services, app.Configuration);

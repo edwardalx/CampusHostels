@@ -1,5 +1,5 @@
 import { getStoredManagerToken } from './ManagerAuthService'
-import type { ActivityPage, RecentBookingsResponse } from '../type/report'
+import type { ActivityPage, ExpiringTenanciesResponse, RecentBookingsResponse } from '../type/report'
 
 async function getJson<T>(url: string, fallbackError: string, signal?: AbortSignal): Promise<T> {
   const token = getStoredManagerToken()
@@ -44,6 +44,23 @@ export function fetchRecentActivity(
   return getJson(
     `/api/Reports/recent-activity${queryString ? `?${queryString}` : ''}`,
     'Unable to load recent updates',
+    signal,
+  )
+}
+
+export function fetchExpiringTenancies(
+  query: { withinDays?: number; ownerId?: string; page?: number; pageSize?: number } = {},
+  signal?: AbortSignal,
+): Promise<ExpiringTenanciesResponse> {
+  const params = new URLSearchParams()
+  if (query.withinDays) params.set('withinDays', String(query.withinDays))
+  if (query.ownerId) params.set('ownerId', query.ownerId)
+  if (query.page) params.set('page', String(query.page))
+  if (query.pageSize) params.set('pageSize', String(query.pageSize))
+  const queryString = params.toString()
+  return getJson(
+    `/api/Reports/expiring-tenancies${queryString ? `?${queryString}` : ''}`,
+    'Unable to load expiring tenancies',
     signal,
   )
 }
