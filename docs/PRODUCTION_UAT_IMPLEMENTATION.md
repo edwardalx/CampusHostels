@@ -138,9 +138,26 @@ Use production payment credentials separately from UAT/test credentials. Keep pa
 1. Back up the current host Nginx configuration before editing it.
 2. Preserve the existing UAT virtual host and its route to `127.0.0.1:8085`.
 3. Add a separate host Nginx virtual host for `hostel.eobdigital.duckdns.org`, proxying to `127.0.0.1:8086` and forwarding `Host`, `X-Forwarded-For`, and `X-Forwarded-Proto`.
-4. Test configuration with `sudo nginx -t`; reload only if the test passes.
-5. Issue and install a TLS certificate for `hostel.eobdigital.duckdns.org` using the server's existing certificate workflow.
-6. Confirm HTTP redirects to HTTPS and that the production hostname does not route to UAT.
+4. Set `client_max_body_size 15m;` in the HTTPS host Nginx server blocks for both `campushostels.duckdns.org` (UAT, to `127.0.0.1:8085`) and `hostel.eobdigital.duckdns.org` (production, to `127.0.0.1:8086`). The host Nginx terminates TLS in front of the Docker Nginx, so its 1 MB default body limit runs first and rejects phone photos with HTTP 413 ("Image is too large for the server") before the image server sees them. The deploy pipeline runs [scripts/ensure-host-nginx-upload-limit.sh](../scripts/ensure-host-nginx-upload-limit.sh) automatically to keep these blocks at `15m`; it backs up changes, runs `nginx -t`, restores on failure, and reloads. To apply it by hand:
+
+   ```bash
+   sudo bash scripts/ensure-host-nginx-upload-limit.sh
+   ```
+
+   Confirm each hostname reaches the image server with a 2 MB body: the upload endpoint returns `401` (unauthenticated), never `413`.
+
+   ```bash
+   head -c 2M /dev/urandom > /tmp/upload-probe.bin
+   curl -s -o /dev/null -w "%{http_code}\n" -X POST \
+     -F "file=@/tmp/upload-probe.bin" \
+     https://campushostels.duckdns.org/image-service/campus-hostels/properties/upload
+   rm /tmp/upload-probe.bin
+   ```
+
+   Repeat for `https://hostel.eobdigital.duckdns.org/image-service/campus-hostels/properties/upload`.
+5. Test configuration with `sudo nginx -t`; reload only if the test passes.
+6. Issue and install a TLS certificate for `hostel.eobdigital.duckdns.org` using the server's existing certificate workflow.
+7. Confirm HTTP redirects to HTTPS and that the production hostname does not route to UAT.
 
 ## Phase 6: Initialize and deploy production
 

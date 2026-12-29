@@ -1,5 +1,5 @@
 export const MAX_IMAGES = 10
-// Mirrors the image server defaults (AllowedExtensions, MaxFileSizeBytes = 5 MB).
+// Mirrors the image server defaults (AllowedExtensions, MaxFileSizeBytes = 12 MB).
 export const MAX_IMAGE_BYTES = 12 * 1024 * 1024
 const allowedExtensions = ['.jpg', '.jpeg', '.png', '.webp']
 

@@ -244,6 +244,26 @@ pipeline {
             }
         }
 
+        stage('Ensure Host Nginx Upload Limit') {
+            steps {
+                withCredentials([sshUserPrivateKey(
+                    credentialsId: 'be7af895-440a-4af4-ad0a-685416674053',
+                    keyFileVariable: 'SSH_KEY',
+                    usernameVariable: 'SSH_USERNAME'
+                )]) {
+                    sh """
+                        echo "Ensuring host Nginx accepts image uploads..."
+
+                        ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -i "\${SSH_KEY}" "\${SSH_USERNAME}@${env.HOST_IP}" '
+                            set -eu
+                            cd "${env.DEPLOY_PROJECT_DIR}"
+                            sudo -n bash scripts/ensure-host-nginx-upload-limit.sh
+                        '
+                    """
+                }
+            }
+        }
+
         stage('Verify Deployment') {
             steps {
                 withCredentials([sshUserPrivateKey(

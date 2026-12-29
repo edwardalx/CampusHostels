@@ -38,6 +38,10 @@ pipeline {
                                 docker compose config --quiet
                                 docker compose up -d --build frontend nginx
 
+                                # Host Nginx terminates TLS in front of Docker Nginx; keep its upload
+                                # limit in step with the Docker Nginx /image-service/ location.
+                                sudo -n bash scripts/ensure-host-nginx-upload-limit.sh
+
                                 echo "🔎 Verifying manager build and nginx configuration..."
                                 docker compose exec -T frontend test -s /usr/share/nginx/html/manager/index.html
                                 docker exec campushostels_nginx nginx -t

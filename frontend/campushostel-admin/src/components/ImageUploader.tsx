@@ -61,7 +61,7 @@ export function ImageUploader({ label, images, onChange, disabled }: ImageUpload
           }}
         />
         <p>
-          Drag images here or choose files. JPG, PNG or WebP, up to 5MB each, maximum {MAX_IMAGES} images
+          Drag images here or choose files. JPG, PNG or WebP, up to 12MB each, maximum {MAX_IMAGES} images
           ({images.length}/{MAX_IMAGES}). The first image is the cover.
         </p>
       </div>
