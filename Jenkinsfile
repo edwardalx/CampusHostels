@@ -3,6 +3,8 @@ pipeline {
 
     options {
         disableConcurrentBuilds()
+        // The Checkout Code stage below checks out the requested branch itself.
+        skipDefaultCheckout(true)
     }
 
     parameters {
@@ -10,6 +12,11 @@ pipeline {
             name: 'DEPLOY_TARGET',
             choices: ['uat', 'production'],
             description: 'Choose the environment to deploy. Production requires an additional approval.'
+        )
+        string(
+            name: 'BRANCH',
+            defaultValue: 'main',
+            description: 'Git branch to deploy, e.g. main or feature/my-change. Branches other than main can only be deployed to uat.'
         )
     }
 
@@ -20,8 +27,30 @@ pipeline {
     stages {
         stage('Checkout Code') {
             steps {
-                git branch: 'main',
-                url: 'https://github.com/edwardalx/CampusHostels.git'
+                script {
+                    def branch = (params.BRANCH ?: 'main').trim()
+
+                    // Only plain branch names: no spaces, no leading dash, no "..", nothing a shell could misread.
+                    if (!(branch ==~ /^[A-Za-z0-9][A-Za-z0-9._\/-]*$/) || branch.contains('..')) {
+                        error("Invalid branch name: '${branch}'.")
+                    }
+                    // Production only ever receives what is on main.
+                    if (params.DEPLOY_TARGET == 'production' && branch != 'main') {
+                        error("Production can only be deployed from main (requested '${branch}'). Deploy the branch to uat, review it, merge it to main, then deploy main to production.")
+                    }
+
+                    def scmVars = git branch: branch,
+                        url: 'https://github.com/edwardalx/CampusHostels.git'
+
+                    env.DEPLOY_BRANCH = branch
+                    env.DEPLOY_COMMIT = scmVars.GIT_COMMIT
+                    currentBuild.description = "${params.DEPLOY_TARGET}: ${branch} @ ${env.DEPLOY_COMMIT.take(8)}"
+
+                    echo "Deploying branch '${branch}' at commit ${env.DEPLOY_COMMIT} to ${params.DEPLOY_TARGET}."
+                    if (branch != 'main') {
+                        echo "NOTE: this is a branch deployment. Database migrations in this branch will be applied to the shared ${params.DEPLOY_TARGET} database."
+                    }
+                }
             }
         }
 
@@ -72,7 +101,7 @@ pipeline {
                 script {
                     timeout(time: 15, unit: 'MINUTES') {
                         def confirmation = input(
-                            message: "Deploy commit ${env.GIT_COMMIT} to production at https://${env.DEPLOY_HOSTNAME}?",
+                            message: "Deploy ${env.DEPLOY_BRANCH} (${env.DEPLOY_COMMIT}) to production at https://${env.DEPLOY_HOSTNAME}?",
                             ok: 'Confirm production deployment',
                             parameters: [
                                 string(
@@ -98,7 +127,7 @@ pipeline {
                     usernameVariable: 'SSH_USERNAME'
                 )]) {
                     sh """
-                        echo "Deploying ${env.DEPLOY_TARGET} commit ${env.GIT_COMMIT}..."
+                        echo "Deploying ${env.DEPLOY_TARGET} branch ${env.DEPLOY_BRANCH} commit ${env.DEPLOY_COMMIT}..."
 
                         ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -i "\${SSH_KEY}" "\${SSH_USERNAME}@${env.HOST_IP}" '
                             set -eu
@@ -109,8 +138,8 @@ pipeline {
                                 exit 1
                             fi
 
-                            git fetch --no-tags origin ${env.GIT_COMMIT}
-                            git checkout --detach ${env.GIT_COMMIT}
+                            git fetch --no-tags origin ${env.DEPLOY_COMMIT}
+                            git checkout --detach ${env.DEPLOY_COMMIT}
 
                             if [ ! -f "${env.DEPLOY_COMPOSE_FILE}" ]; then
                                 echo "Required Compose file is missing: ${env.DEPLOY_COMPOSE_FILE}" >&2
@@ -265,7 +294,7 @@ pipeline {
             echo "Deployment process completed for ${params.DEPLOY_TARGET}"
         }
         success {
-            echo "Deployment successful for ${params.DEPLOY_TARGET}."
+            echo "Deployment successful for ${params.DEPLOY_TARGET} (${env.DEPLOY_BRANCH} @ ${env.DEPLOY_COMMIT})."
         }
         failure {
             echo "Deployment failed for ${params.DEPLOY_TARGET}."
