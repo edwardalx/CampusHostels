@@ -3,10 +3,21 @@ export interface PropertyCreatePayload {
   location: string
   imageUrl?: string
   imageUrls?: string[]
+  contactPhone?: string
+  whatsAppNumber?: string
   noOfUnits?: number
   noOfFloors?: number
   startingPrice?: number
   ownerManagerId: string
+}
+
+export interface PropertyUpdatePayload {
+  name: string
+  location: string
+  noOfFloors?: number | null
+  startingPrice?: number | null
+  contactPhone?: string | null
+  whatsAppNumber?: string | null
 }
 
 export interface Property {
@@ -15,6 +26,8 @@ export interface Property {
   location: string
   imageUrl?: string | null
   imageUrls?: string[]
+  contactPhone?: string | null
+  whatsAppNumber?: string | null
   noOfUnits?: number | null
   noOfFloors?: number | null
   startingPrice?: number | null

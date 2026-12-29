@@ -16,7 +16,7 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228230333_AddTenancyRemindersAndPaymentConcurrency";
+    public override string LastMigrationId => "20261229230608_AddPropertyContactNumbers";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -571,6 +571,9 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.Property<double>("AverageRating")
                     .HasColumnType("double precision");
 
+                b.Property<string>("ContactPhone")
+                    .HasColumnType("text");
+
                 b.Property<string>("ImageUrl")
                     .HasColumnType("text");
 
@@ -593,6 +596,9 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<decimal?>("StartingPrice")
                     .HasColumnType("numeric");
+
+                b.Property<string>("WhatsAppNumber")
+                    .HasColumnType("text");
 
                 b.HasKey("Id");
 

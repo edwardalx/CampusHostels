@@ -7,6 +7,7 @@ import { useParams } from "react-router-dom";
 import { SkeletonCard } from "../components/SkeletonCard";
 import { Tile } from "../components/UnitTile";
 import ImageCarousel from "../components/ImageCarousel";
+import PropertyContactButtons from "../components/PropertyContactButtons";
 import {
   ArrowLeft,
   MapPin,
@@ -206,6 +207,10 @@ export default function HostelDetails() {
                     {availableUnitCount} rooms
                     available
                   </div>
+                </div>
+
+                <div className="mb-6">
+                  <PropertyContactButtons property={selectedHostel} size="detail" />
                 </div>
 
                 {/* Amenities */}

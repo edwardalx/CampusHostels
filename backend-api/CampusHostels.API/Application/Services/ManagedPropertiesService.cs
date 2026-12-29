@@ -73,6 +73,8 @@ public sealed class ManagedPropertiesService : IManagedPropertiesService
                 Name = property.Name,
                 Location = property.Location,
                 ImageUrl = property.ImageUrl,
+                ContactPhone = property.ContactPhone,
+                WhatsAppNumber = property.WhatsAppNumber,
                 OwnerManagerId = property.OwnerManagerId,
                 NoOfUnits = totalRooms,
                 NoOfFloors = property.NoOfFloors,

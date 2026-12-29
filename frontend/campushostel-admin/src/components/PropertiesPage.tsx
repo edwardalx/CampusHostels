@@ -7,6 +7,7 @@ import { FunctionType } from '../type/manager'
 import type { ManagerOwnerOption } from '../type/manager'
 import type { ManagedPropertiesPage } from '../type/property'
 import { useDashboard } from '../context/DashboardContext'
+import { PhoneIcon, WhatsAppIcon, formatPhone } from './ContactIcons'
 import { DashboardSummaryCards } from './DashboardSummaryCards'
 import { Pagination } from './Pagination'
 import { Sidebar } from './Sidebar'
@@ -152,10 +153,10 @@ export function PropertiesPage() {
         {!isLoading && !error && properties.length > 0 && (
           <section aria-label="Managed properties" className="property-list">
             {properties.map((property) => (
+              <div className="managed-property-row" key={property.id}>
               <button
                 aria-pressed={selectedPropertyIds.includes(property.id)}
                 className={`property-item managed-property-item${selectedPropertyIds.includes(property.id) ? ' selected' : ''}`}
-                key={property.id}
                 onClick={() => togglePropertySelection(property.id)}
                 type="button"
               >
@@ -168,11 +169,32 @@ export function PropertiesPage() {
                     <span><strong>Occupancy</strong> {property.occupancyPercentage}%</span>
                     <span><strong>From</strong> {formatStartingPrice(property.startingPrice)}</span>
                   </div>
+                  <div className="managed-property-contacts">
+                    <span className={`contact-chip contact-chip-phone${property.contactPhone ? '' : ' empty'}`}>
+                      <PhoneIcon size={15} />
+                      {property.contactPhone ? formatPhone(property.contactPhone) : 'No mobile set'}
+                    </span>
+                    <span className={`contact-chip contact-chip-whatsapp${property.whatsAppNumber ? '' : ' empty'}`}>
+                      <WhatsAppIcon size={15} />
+                      {property.whatsAppNumber ? formatPhone(property.whatsAppNumber) : 'No WhatsApp set'}
+                    </span>
+                  </div>
                 </div>
                 <span className={`status-tag${property.availability ? '' : ' unavailable'}`}>
                   {property.availability ? 'Available' : 'Fully occupied'}
                 </span>
               </button>
+              {canManageProperties && (
+                <button
+                  className="secondary-button managed-property-edit"
+                  onClick={() => navigate(`/properties/${property.id}/edit`)}
+                  type="button"
+                  aria-label={`Edit ${property.name}`}
+                >
+                  Edit
+                </button>
+              )}
+              </div>
             ))}
           </section>
         )}
