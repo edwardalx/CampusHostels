@@ -13,6 +13,7 @@ import { PaymentsPage } from './components/PaymentsPage'
 import { ReportsPage } from './components/ReportsPage'
 import { MaintenancePage } from './components/MaintenancePage'
 import { AuthAuditPage } from './components/AuthAuditPage'
+import { EditPropertyPage } from './components/EditPropertyPage'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { DashboardProvider } from './context/DashboardContext'
 import { FunctionType } from './type/manager'
@@ -53,6 +54,14 @@ function App() {
         element={
           <ProtectedRoute>
             <CreatePropertyPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/properties/:id/edit"
+        element={
+          <ProtectedRoute requiredFunction={FunctionType.ManageProperties}>
+            <EditPropertyPage />
           </ProtectedRoute>
         }
       />

@@ -1,5 +1,11 @@
 import { getStoredManagerToken } from './ManagerAuthService'
-import type { ManagedPropertiesPage, ManagedProperty, Property, PropertyCreatePayload } from '../type/property'
+import type {
+  ManagedPropertiesPage,
+  ManagedProperty,
+  Property,
+  PropertyCreatePayload,
+  PropertyUpdatePayload,
+} from '../type/property'
 
 const baseUrl = '/api/Properties'
 
@@ -20,6 +26,33 @@ export async function createProperty(payload: PropertyCreatePayload): Promise<Pr
   }
 
   return data
+}
+
+export async function fetchProperty(id: number, signal?: AbortSignal): Promise<Property> {
+  const response = await fetch(`${baseUrl}/${id}`, { signal })
+  const data = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new Error(data?.error ?? (response.status === 404 ? 'Property not found' : 'Unable to load property'))
+  }
+  return data as Property
+}
+
+export async function updateProperty(id: number, payload: PropertyUpdatePayload): Promise<Property> {
+  const token = getStoredManagerToken()
+  const response = await fetch(`${baseUrl}/${id}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  })
+
+  const data = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new Error(data?.error ?? (response.status === 403 ? 'You cannot edit this property' : 'Unable to update property'))
+  }
+  return data as Property
 }
 
 export interface ManagedPropertyQuery {

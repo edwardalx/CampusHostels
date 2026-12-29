@@ -10,6 +10,7 @@ import { uploadPropertyImage } from "../services/ImageService";
 import { createProperty } from "../services/PropertyService";
 import { uploadAll, type PickedImage } from "../services/imagePicker";
 import { ImageUploader } from "./ImageUploader";
+import { ContactFields } from "./ContactFields";
 
 export function CreatePropertyPage() {
   const { manager } = useAuth();
@@ -20,6 +21,8 @@ export function CreatePropertyPage() {
   const [noOfUnits, setNoOfUnits] = useState("");
   const [noOfFloors, setNoOfFloors] = useState("");
   const [startingPrice, setStartingPrice] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [whatsAppNumber, setWhatsAppNumber] = useState("");
   const [owners, setOwners] = useState<ManagerOwnerOption[]>([]);
   const [ownerManagerId, setOwnerManagerId] = useState("");
   const [images, setImages] = useState<PickedImage[]>([]);
@@ -74,6 +77,8 @@ export function CreatePropertyPage() {
         noOfUnits: noOfUnits ? Number(noOfUnits) : undefined,
         noOfFloors: noOfFloors ? Number(noOfFloors) : undefined,
         startingPrice: startingPrice ? Number(startingPrice) : undefined,
+        contactPhone: contactPhone.trim() || undefined,
+        whatsAppNumber: whatsAppNumber.trim() || undefined,
         ownerManagerId,
       });
 
@@ -176,6 +181,14 @@ export function CreatePropertyPage() {
             onChange={(e) => setStartingPrice(e.target.value)}
           />
         </label>
+
+        <ContactFields
+          contactPhone={contactPhone}
+          whatsAppNumber={whatsAppNumber}
+          onContactPhoneChange={setContactPhone}
+          onWhatsAppNumberChange={setWhatsAppNumber}
+          disabled={isSubmitting}
+        />
 
         <ImageUploader
           label="Property images"

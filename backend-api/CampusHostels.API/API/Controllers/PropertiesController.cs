@@ -1,6 +1,7 @@
 using AutoMapper;
 using CampusHostels.API.Application.DTOs;
 using CampusHostels.API.Application.Interfaces;
+using CampusHostels.API.Application.Services;
 using CampusHostels.API.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -159,8 +160,19 @@ public class PropertiesController : ControllerBase
             return BadRequest(new { error = "The selected property owner is not an active manager." });
         }
 
+        if (!PropertyContactNormalizer.TryNormalize(dto.ContactPhone, out var contactPhone))
+        {
+            return BadRequest(new { error = "Enter a valid mobile number, e.g. 024 123 4567 or +233241234567." });
+        }
+        if (!PropertyContactNormalizer.TryNormalize(dto.WhatsAppNumber, out var whatsAppNumber))
+        {
+            return BadRequest(new { error = "Enter a valid WhatsApp number, e.g. 024 123 4567 or +233241234567." });
+        }
+
         var entity = _mapper.Map<Domain.Entities.Property>(dto);
-        var imageUrls = Application.Services.ImageUrlSanitizer.Clean(dto.ImageUrls);
+        entity.ContactPhone = contactPhone;
+        entity.WhatsAppNumber = whatsAppNumber;
+        var imageUrls = ImageUrlSanitizer.Clean(dto.ImageUrls);
         foreach (var url in imageUrls)
         {
             entity.Images.Add(new Domain.Entities.Image { PhotoUrl = url });
@@ -171,5 +183,68 @@ public class PropertiesController : ControllerBase
         await _repo.SaveChangesAsync();
         var read = _mapper.Map<PropertyDto>(entity);
         return CreatedAtAction(nameof(Get), new { id = read.Id }, read);
+    }
+
+    /// <summary>
+    /// Edits a property's details, including the public mobile and WhatsApp numbers. Super managers can edit
+    /// any property; other managers with the ManageProperties function can edit only the ones they own.
+    /// </summary>
+    [Authorize(Policy = "RequireManager")]
+    [HttpPut("{id:int}")]
+    public async Task<IActionResult> Update(int id, [FromBody] PropertyUpdateDto dto)
+    {
+        if (!Guid.TryParse(User.FindFirst("managerId")?.Value, out var managerId))
+        {
+            return Unauthorized();
+        }
+
+        if (!await _managerService.CanManagePropertiesAsync(managerId))
+        {
+            return Forbid();
+        }
+
+        var property = await _repo.GetByIdAsync(id);
+        if (property is null) return NotFound();
+
+        var isSuperManager = User.HasClaim("managerTier", "Super");
+        if (!isSuperManager && property.OwnerManagerId != managerId)
+        {
+            return Forbid();
+        }
+
+        var name = dto.Name?.Trim() ?? string.Empty;
+        var location = dto.Location?.Trim() ?? string.Empty;
+        if (name.Length == 0 || location.Length == 0)
+        {
+            return BadRequest(new { error = "Name and location are required." });
+        }
+        if (dto.NoOfFloors is < 0 || dto.StartingPrice is < 0)
+        {
+            return BadRequest(new { error = "Floors and starting price cannot be negative." });
+        }
+        if (!PropertyContactNormalizer.TryNormalize(dto.ContactPhone, out var contactPhone))
+        {
+            return BadRequest(new { error = "Enter a valid mobile number, e.g. 024 123 4567 or +233241234567." });
+        }
+        if (!PropertyContactNormalizer.TryNormalize(dto.WhatsAppNumber, out var whatsAppNumber))
+        {
+            return BadRequest(new { error = "Enter a valid WhatsApp number, e.g. 024 123 4567 or +233241234567." });
+        }
+
+        var allProperties = await _repo.GetAllAsync();
+        if (allProperties.Any(other => other.Id != id && string.Equals(other.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            return Conflict(new { error = "Another property already uses that name." });
+        }
+
+        property.Name = name;
+        property.Location = location;
+        property.NoOfFloors = dto.NoOfFloors;
+        property.StartingPrice = dto.StartingPrice;
+        property.ContactPhone = contactPhone;
+        property.WhatsAppNumber = whatsAppNumber;
+        await _repo.SaveChangesAsync();
+
+        return Ok(_mapper.Map<PropertyDto>(property));
     }
 }

@@ -4,7 +4,7 @@
  * Property card: image with favourite button and rating chip, name, location and price.
  *
  * Props:
- * - hostel: { id, name, location, startingPrice, averageRating, imageUrl, imageUrls }
+ * - hostel: { id, name, location, startingPrice, averageRating, imageUrl, imageUrls, contactPhone, whatsAppNumber }
  * - onLike: (hostel) => void
  * - userLikedHostels: number[] - ids the signed-in user has favourited
  */
@@ -12,6 +12,7 @@
 import { Heart, Home, MapPin, Star } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import ImageCarousel from "./ImageCarousel";
+import PropertyContactButtons from "./PropertyContactButtons";
 
 export default function HostelCard({
   hostel = {
@@ -79,7 +80,11 @@ export default function HostelCard({
           </p>
         </div>
 
-        <div className="mt-auto flex items-end justify-between gap-3 border-t border-slate-100 pt-3">
+        <div className="mt-auto">
+          <PropertyContactButtons property={hostel} />
+        </div>
+
+        <div className="flex items-end justify-between gap-3 border-t border-slate-100 pt-3">
           <div>
             <p className="text-[11px] font-semibold tracking-wide text-secondary-gray uppercase">From</p>
             <p className="text-xl leading-none font-extrabold text-ink">

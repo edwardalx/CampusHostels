@@ -8,6 +8,10 @@ public class Property
     public string Name { get; set; } = string.Empty;
     public string Location { get; set; } = string.Empty;
     public string? ImageUrl { get; set; }
+    /// <summary>Public contact number for enquiries, stored in international format (e.g. +233241234567).</summary>
+    public string? ContactPhone { get; set; }
+    /// <summary>Public WhatsApp number for enquiries, stored in international format.</summary>
+    public string? WhatsAppNumber { get; set; }
     public int? NoOfUnits { get; set; }
     public int? NoOfFloors { get; set; }
     public decimal? StartingPrice { get; set; } = 120;  // Default starting price per month
