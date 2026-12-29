@@ -134,7 +134,9 @@ services:
       ASPNETCORE_URLS: "http://0.0.0.0:80"
       Storage__PublicBaseUrl: "https://campushostels.duckdns.org/image-service/campus-hostels"
     volumes:
-      - image_data:/campus-hostels
+      # Bind-mounted from the dedicated loop-filesystem. The old image_data
+      # named volume is retained (not deleted) as a rollback copy.
+      - /mnt/campushostels-prod-images:/campus-hostels
     networks:
       - campushostels_net
     restart: always
