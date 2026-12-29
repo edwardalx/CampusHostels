@@ -21,9 +21,17 @@ async function uploadImage(category: string, file: File, name?: string): Promise
     body: formData,
   })
 
-  const data = await response.json()
+  // Proxy errors (e.g. nginx 413/502) come back as HTML; response.json() would then throw a
+  // cryptic parse error (Safari: "The string did not match the expected pattern.").
+  const data = await response.json().catch(() => null)
   if (!response.ok) {
-    throw new Error(data?.error ?? 'Unable to upload image')
+    if (data?.error) throw new Error(data.error)
+    if (response.status === 413) throw new Error('Image is too large for the server. Try a smaller photo.')
+    if (response.status === 401 || response.status === 403) throw new Error('Your session has expired. Sign in again.')
+    throw new Error(`Unable to upload image (server returned ${response.status}).`)
+  }
+  if (!data || !(data.path ?? data.url)) {
+    throw new Error('Unable to upload image: unexpected response from the server.')
   }
 
   // Prefer the environment-independent path so saved records work on every host.
