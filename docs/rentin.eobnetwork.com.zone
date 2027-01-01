@@ -1,0 +1,19 @@
+; Cloudflare DNS import file for the eobnetwork.com zone - production (RentIn).
+;
+; Import: Cloudflare dashboard -> eobnetwork.com -> DNS -> Records -> Import and Export ->
+;         Import DNS records -> select this file.
+;
+; The cf-proxied:true tag puts the record behind Cloudflare (orange cloud) regardless of the
+; "Proxy imported DNS records" checkbox. Cloudflare must stay on SSL/TLS "Full (strict)" with the
+; Cloudflare Origin Certificate installed on the host Nginx (see PRODUCTION_UAT_IMPLEMENTATION.md,
+; "Cloudflare production domain" and Phase 5).
+;
+; 82.30.170.169 is the server's public IP (same as hostel.eobdigital.duckdns.org and
+; campushostels.duckdns.org). Update it if the public IP changes.
+;
+; TTL 1 = Auto.
+rentin.eobnetwork.com.  1  IN  A  82.30.170.169  ; RentIn production origin (proxied) cf_tags=cf-proxied:true
+
+; Optional: uncomment for www.rentin.eobnetwork.com. Also add www.rentin.eobnetwork.com to the
+; server_name of nginx/production.conf, the host Nginx vhost, and the TLS certificate.
+; www.rentin.eobnetwork.com.  1  IN  CNAME  rentin.eobnetwork.com.  ; cf_tags=cf-proxied:true

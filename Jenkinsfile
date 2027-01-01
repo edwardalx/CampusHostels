@@ -72,7 +72,7 @@ pipeline {
                             projectOption: '--project-name campushostels-prod',
                             databaseDir: '/srv/campushostels-prod/postgres',
                             imageDir: '/mnt/campushostels-prod-images',
-                            hostname: 'hostel.eobdigital.duckdns.org'
+                            hostname: 'rentin.eobnetwork.com'
                         ]
                     ]
                     def target = targets[params.DEPLOY_TARGET]

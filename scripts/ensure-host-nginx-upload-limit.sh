@@ -11,7 +11,7 @@ set -euo pipefail
 LIMIT="${UPLOAD_CLIENT_MAX_BODY_SIZE:-15m}"
 SITES_ENABLED="${NGINX_SITES_ENABLED:-/etc/nginx/sites-enabled}"
 BACKUP_DIR="${NGINX_BACKUP_DIR:-/etc/nginx/.campushostels-nginx-backups}"
-HOSTNAMES=(campushostels.duckdns.org hostel.eobdigital.duckdns.org)
+HOSTNAMES=(campushostels.duckdns.org rentin.eobnetwork.com)
 
 if [[ ${EUID} -ne 0 ]]; then
     echo "Run as root: sudo $0" >&2

@@ -53,7 +53,7 @@ services:
       dockerfile: campushostel-fe/Dockerfile
       args:
         VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-${Authentication__GoogleClientId:-}}
-        VITE_IMAGE_BASE_URL: ${VITE_IMAGE_BASE_URL:-https://hostel.eobdigital.duckdns.org/image-service}
+        VITE_IMAGE_BASE_URL: ${VITE_IMAGE_BASE_URL:-https://rentin.eobnetwork.com/image-service}
     networks:
       - production
     restart: unless-stopped
@@ -117,8 +117,8 @@ services:
       JwtSettings__Issuer: ${JwtSettings__Issuer:-CampusHostels}
       JwtSettings__Audience: ${JwtSettings__Audience:-CampusHostelsUsers}
       Storage__RootPath: /campus-hostels
-      Storage__PublicBaseUrl: "https://hostel.eobdigital.duckdns.org/image-service/campus-hostels"
-      AllowedOrigins__0: "https://hostel.eobdigital.duckdns.org"
+      Storage__PublicBaseUrl: ${ImagePublicBaseUrl:-https://rentin.eobnetwork.com/image-service/campus-hostels}
+      AllowedOrigins__0: ${AllowedOrigins__0:-https://rentin.eobnetwork.com}
     volumes:
       - type: bind
         source: ${PROD_IMAGE_DIR:?Set PROD_IMAGE_DIR in .env.prod}

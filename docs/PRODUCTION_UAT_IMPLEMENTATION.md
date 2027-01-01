@@ -4,9 +4,9 @@
 
 Keep the current CampusHostels deployment as UAT at `campushostels.duckdns.org` and add a separate production deployment for RentIn:
 
-- Temporary production app: `hostel.eobdigital.duckdns.org` (resolves through the DuckDNS hostname added to the account).
-- Future parent domain: `eobdigital.com` (defer purchase until production is ready for the paid-domain cutover).
-- Future production hostname: `hostel.eobdigital.com`; other apps can use their own subdomains under `eobdigital.com`.
+- Production app: `rentin.eobnetwork.com` on `eobnetwork.com`, which is registered and managed at Cloudflare and proxied through Cloudflare to the origin server.
+- Legacy production hostname: `hostel.eobdigital.duckdns.org` (the temporary DuckDNS host used before the cutover) is kept as a permanent 301 redirect to `rentin.eobnetwork.com`.
+- Other apps can use their own subdomains under `eobnetwork.com`.
 - UAT remains on `campushostels.duckdns.org`.
 - Production starts with a new, empty PostgreSQL database.
 - Production database files live on the server's internal ext4 disk.
@@ -17,13 +17,14 @@ This is an implementation plan, not an instruction to run the disk commands now.
 
 ## Domain plan
 
-Use `eobdigital.com` as the eventual parent domain for future apps. The current production deployment will use DuckDNS first:
+Production runs on `eobnetwork.com`, registered and managed at Cloudflare:
 
-- Now: `hostel.eobdigital.duckdns.org` — temporary production hostname.
-- Later: `hostel.eobdigital.com` — production hostname after the Cloudflare cutover.
-- Other apps can use their own subdomains, such as `shop.eobdigital.com`, if needed.
+- Canonical production hostname: `rentin.eobnetwork.com`, proxied (orange cloud) through Cloudflare to the host Nginx on the server.
+- Legacy production hostname: `hostel.eobdigital.duckdns.org` — kept only as a 301 redirect to `rentin.eobnetwork.com` (`nginx/production.conf`); remove it when it is no longer needed.
+- Other apps can use their own subdomains, such as `shop.eobnetwork.com`, if needed.
+- UAT stays on `campushostels.duckdns.org` and is never the production origin.
 
-The paid domain will start its registration term when purchased, so defer that purchase until the production launch is close. DuckDNS remains the temporary name; it is not the final parent domain.
+The earlier `eobdigital.com` placeholder domain is no longer planned for use.
 
 ## Current server facts
 
@@ -40,25 +41,42 @@ From the supplied Ubuntu disk and Docker output:
 
 The temporary 100 GB image will be an ext4 filesystem stored as a file on the same physical `sdb` disk. It provides a separate filesystem and capacity limit, but it does not protect against that disk failing. The exFAT host filesystem is also less suitable for production than a native ext4 partition.
 
-## Phase 1: Use the temporary DuckDNS hostname
+## Phase 1: Production hostnames
 
-1. Confirm DuckDNS resolves `hostel.eobdigital.duckdns.org` to the server's current public IP and that its updater is enabled if the IP can change. Keep the DuckDNS update token private.
-2. Keep `campushostels.duckdns.org` unchanged for UAT.
-3. Add a host Nginx virtual host for `hostel.eobdigital.duckdns.org` and route it only to the production Docker Nginx port.
-4. Issue and test HTTPS for the temporary hostname before production use.
+Production originally ran on a temporary DuckDNS hostname and now uses `rentin.eobnetwork.com` through Cloudflare. The temporary hostname is kept only as a redirect:
 
-## Final domain migration: Cloudflare and `hostel.eobdigital.com`
+1. `campushostels.duckdns.org` (UAT) and its DNS updater are unchanged. Keep the DuckDNS update token private.
+2. `hostel.eobdigital.duckdns.org` still resolves to the server; its host Nginx vhost keeps proxying to `127.0.0.1:8086`, where [nginx/production.conf](../nginx/production.conf) answers with a 301 to `https://rentin.eobnetwork.com`.
 
-Do this only when production is stable and the paid-domain registration term should begin:
+## Cloudflare production domain: `rentin.eobnetwork.com`
 
-1. Register `eobdigital.com` through Cloudflare Registrar if available, or another registrar; enable account 2FA and auto-renew. Do not share registrar credentials.
-2. Add the domain to Cloudflare DNS. Point the production hostname to the server's public IP; never publish the private LAN address.
-3. Configure the host Nginx and application settings to accept `hostel.eobdigital.com` while keeping `hostel.eobdigital.duckdns.org` working during the transition.
-4. Prepare an origin TLS certificate for `hostel.eobdigital.com`. If using Let's Encrypt HTTP validation, DNS must resolve to the server before issuance; alternatively use Cloudflare DNS validation.
-5. Test `https://hostel.eobdigital.com` end-to-end (API, login, images, payment callbacks, and emails) before making it the canonical URL. Use Cloudflare SSL/TLS **Full (strict)**; do not use Flexible mode.
-6. Make the final canonical URL/DNS cutover only after those checks pass. Keep the DuckDNS hostname available for rollback until the paid domain is verified in production.
+`eobnetwork.com` is registered and managed at Cloudflare; production is served from `rentin.eobnetwork.com`. Cloudflare configuration:
 
-Cloudflare DNS records have to exist before ordinary HTTP-based certificate validation. The final cutover is the last step; DNS preparation and certificate issuance happen just before it.
+1. Registrar/DNS account: enable 2FA and auto-renew on `eobnetwork.com`. Never share registrar or Cloudflare credentials.
+2. DNS: create a proxied (orange cloud) `A` record `rentin` pointing at the server's public IP (add a proxied `AAAA` only if the server has public IPv6). Never publish the private LAN address (`192.168.0.72`). [rentin.eobnetwork.com.zone](./rentin.eobnetwork.com.zone) is a ready-to-import BIND zone file (DNS → Records → Import and Export → Import DNS records) that carries `cf_tags=cf-proxied:true` so the record is proxied regardless of the import checkbox.
+3. SSL/TLS mode: **Full (strict)**. Do not use Flexible; Cloudflare must reach an HTTPS origin whose certificate matches `rentin.eobnetwork.com`.
+4. Edge features: enable **Always Use HTTPS**. Do not add a "Cache Everything" page rule or cache rule for `/api/`, `/admin/`, `/logs/`, or `/image-service/` uploads — leave those uncached (Cloudflare does not cache them by default).
+5. Origin certificate: generate a **Cloudflare Origin Certificate** (SSL/TLS → Origin Server) covering `rentin.eobnetwork.com` (and `*.eobnetwork.com` if other apps will share this origin), install it on the host Nginx (for example `/etc/ssl/cloudflare/rentin.eobnetwork.com.pem` and `.key`, mode `600`), and reload Nginx. Origin certificates are only trusted by Cloudflare, so restrict host ports 80/443 to Cloudflare's published IP ranges in the firewall where possible instead of exposing the origin to the whole internet.
+6. Legacy host: keep the `hostel.eobdigital.duckdns.org` host Nginx vhost and its certificate until the redirect has been verified; the Docker Nginx redirects it to the canonical host (see Phase 5).
+
+After any change to the production hostname, update `.env.prod` on the server (keys in [.env.prod.example](../.env.prod.example)):
+
+- `DJANGO_ALLOWED_HOSTS=rentin.eobnetwork.com`
+- `DJANGO_CSRF_TRUSTED_ORIGINS=https://rentin.eobnetwork.com`
+- `AllowedOrigins__0=https://rentin.eobnetwork.com`
+- `App__BaseUrl=https://rentin.eobnetwork.com`
+- `VITE_IMAGE_BASE_URL=https://rentin.eobnetwork.com/image-service` (frontend build arg — requires an image rebuild)
+- `ImagePublicBaseUrl=https://rentin.eobnetwork.com/image-service/campus-hostels`
+
+Image URLs already stored in the database are absolute and keep pointing at the host that created them; new uploads use `ImagePublicBaseUrl`.
+
+Also update anything outside the repository that embeds the production URL:
+
+- Paystack dashboard callback/webhook URL, if it is configured there rather than in `.env.prod`.
+- Google OAuth authorised JavaScript origins / redirect URIs, if Google sign-in is enabled.
+- Email templates or DNS records (SPF/DKIM) that still reference the old hostname.
+
+Test `https://rentin.eobnetwork.com` end-to-end (site, API, Django admin, login, image upload/download, payment callbacks, emails, `/logs/`) and confirm `https://hostel.eobdigital.duckdns.org/...` returns a 301 to the canonical host before retiring the old hostname.
 
 ## Phase 2: Prepare temporary production image storage
 
@@ -116,7 +134,7 @@ Production configuration should:
 7. Publish the production Docker Nginx only on a new loopback port, for example `127.0.0.1:8086:80`. Keep UAT's existing `127.0.0.1:8085` route unchanged.
 8. Use a separate `.env.prod` with new database password, JWT signing key, bootstrap Super Manager credentials, and production service keys. Never copy UAT secrets into production.
 9. Keep `.env.prod` ignored by Git; commit only [.env.prod.example](../.env.prod.example) with placeholders. Never copy UAT secrets into production.
-10. Initially configure image URLs to use `https://hostel.eobdigital.duckdns.org/image-service/campus-hostels`; change them to `https://hostel.eobdigital.com/image-service/campus-hostels` only during the paid-domain cutover.
+10. Configure image URLs for `https://rentin.eobnetwork.com/image-service/campus-hostels` through `VITE_IMAGE_BASE_URL` (frontend build) and `ImagePublicBaseUrl` (image server).
 
 The existing Compose project currently uses Docker-managed `postgres_data` and `image_data` volumes. Do not delete or rename them during this work. Never use `docker compose down -v` on UAT.
 
@@ -137,8 +155,66 @@ Use production payment credentials separately from UAT/test credentials. Keep pa
 
 1. Back up the current host Nginx configuration before editing it.
 2. Preserve the existing UAT virtual host and its route to `127.0.0.1:8085`.
-3. Add a separate host Nginx virtual host for `hostel.eobdigital.duckdns.org`, proxying to `127.0.0.1:8086` and forwarding `Host`, `X-Forwarded-For`, and `X-Forwarded-Proto`.
-4. Set `client_max_body_size 15m;` in the HTTPS host Nginx server blocks for both `campushostels.duckdns.org` (UAT, to `127.0.0.1:8085`) and `hostel.eobdigital.duckdns.org` (production, to `127.0.0.1:8086`). The host Nginx terminates TLS in front of the Docker Nginx, so its 1 MB default body limit runs first and rejects phone photos with HTTP 413 ("Image is too large for the server") before the image server sees them. The deploy pipeline runs [scripts/ensure-host-nginx-upload-limit.sh](../scripts/ensure-host-nginx-upload-limit.sh) automatically to keep these blocks at `15m`; it backs up changes, runs `nginx -t`, restores on failure, and reloads. To apply it by hand:
+3. Add a separate host Nginx virtual host for `rentin.eobnetwork.com`, proxying to `127.0.0.1:8086`. Because Cloudflare proxies in front of it, the vhost must use the Cloudflare Origin Certificate, restore real client addresses from `CF-Connecting-IP`, and always send `X-Forwarded-Proto: https` — the Docker Nginx forwards `$http_x_forwarded_proto` to Django, which relies on it for CSRF and secure cookies. The forwarded `X-Real-IP`/`X-Forwarded-For` are what the API sees as the client address (it trusts two proxy hops):
+
+   ```nginx
+   # /etc/nginx/sites-available/rentin.eobnetwork.com
+   server {
+       listen 80;
+       listen [::]:80;
+       server_name rentin.eobnetwork.com;
+       return 301 https://$host$request_uri;
+   }
+
+   server {
+       listen 443 ssl http2;
+       server_name rentin.eobnetwork.com;
+
+       ssl_certificate     /etc/ssl/cloudflare/rentin.eobnetwork.com.pem;
+       ssl_certificate_key /etc/ssl/cloudflare/rentin.eobnetwork.com.key;
+       ssl_protocols TLSv1.2 TLSv1.3;
+
+       # Cloudflare edge ranges (https://www.cloudflare.com/ips/) so logs and rate limits see real clients.
+       set_real_ip_from 173.245.48.0/20;
+       set_real_ip_from 103.21.244.0/22;
+       set_real_ip_from 103.22.200.0/22;
+       set_real_ip_from 103.31.4.0/22;
+       set_real_ip_from 141.101.64.0/18;
+       set_real_ip_from 108.162.192.0/18;
+       set_real_ip_from 190.93.240.0/20;
+       set_real_ip_from 188.114.96.0/20;
+       set_real_ip_from 197.234.240.0/22;
+       set_real_ip_from 198.41.128.0/17;
+       set_real_ip_from 162.158.0.0/15;
+       set_real_ip_from 104.16.0.0/13;
+       set_real_ip_from 104.24.0.0/14;
+       set_real_ip_from 172.64.0.0/13;
+       set_real_ip_from 131.0.72.0/22;
+       set_real_ip_from 2400:cb00::/32;
+       set_real_ip_from 2606:4700::/32;
+       set_real_ip_from 2803:f800::/32;
+       set_real_ip_from 2405:b500::/32;
+       set_real_ip_from 2405:8100::/32;
+       set_real_ip_from 2a06:98c0:3600::/29;
+       set_real_ip_from 2c0f:f248::/32;
+       real_ip_header CF-Connecting-IP;
+       real_ip_recursive on;
+
+       client_max_body_size 15m;
+
+       location / {
+           proxy_pass http://127.0.0.1:8086;
+           proxy_http_version 1.1;
+           proxy_set_header Host $host;
+           proxy_set_header X-Real-IP $remote_addr;
+           proxy_set_header X-Forwarded-For $remote_addr;
+           proxy_set_header X-Forwarded-Proto https;
+       }
+   }
+   ```
+
+   The older `hostel.eobdigital.duckdns.org` vhost keeps routing to `127.0.0.1:8086`; it needs no changes because [nginx/production.conf](../nginx/production.conf) redirects that host to `rentin.eobnetwork.com`.
+4. Set `client_max_body_size 15m;` in the HTTPS host Nginx server blocks for both `campushostels.duckdns.org` (UAT, to `127.0.0.1:8085`) and `rentin.eobnetwork.com` (production, to `127.0.0.1:8086`). The host Nginx terminates TLS in front of the Docker Nginx, so its 1 MB default body limit runs first and rejects phone photos with HTTP 413 ("Image is too large for the server") before the image server sees them. The deploy pipeline runs [scripts/ensure-host-nginx-upload-limit.sh](../scripts/ensure-host-nginx-upload-limit.sh) automatically to keep these blocks at `15m`; it backs up changes, runs `nginx -t`, restores on failure, and reloads. To apply it by hand:
 
    ```bash
    sudo bash scripts/ensure-host-nginx-upload-limit.sh
@@ -154,10 +230,10 @@ Use production payment credentials separately from UAT/test credentials. Keep pa
    rm /tmp/upload-probe.bin
    ```
 
-   Repeat for `https://hostel.eobdigital.duckdns.org/image-service/campus-hostels/properties/upload`.
+   Repeat for `https://rentin.eobnetwork.com/image-service/campus-hostels/properties/upload`.
 5. Test configuration with `sudo nginx -t`; reload only if the test passes.
-6. Issue and install a TLS certificate for `hostel.eobdigital.duckdns.org` using the server's existing certificate workflow.
-7. Confirm HTTP redirects to HTTPS and that the production hostname does not route to UAT.
+6. Install the Cloudflare Origin Certificate (see the Cloudflare section above) for `rentin.eobnetwork.com` and reference it from the vhost. It is not a public CA certificate, so nothing but Cloudflare should be allowed to reach these vhosts.
+7. Confirm HTTP redirects to HTTPS, that `https://hostel.eobdigital.duckdns.org/` returns a 301 to `https://rentin.eobnetwork.com/`, and that the production hostname never routes to UAT.
 
 ## Phase 6: Initialize and deploy production
 
@@ -269,7 +345,7 @@ Then point the production `db` service at the promoted data directory (or rebuil
 Password-reset links, payment receipt links, and email logo URLs are built only from `App:BaseUrl`. Set it per environment in `.env` / `.env.prod`:
 
 - UAT: `App__BaseUrl=https://campushostels.duckdns.org`
-- Production: `App__BaseUrl=https://hostel.eobdigital.duckdns.org` (or the final custom domain)
+- Production: `App__BaseUrl=https://rentin.eobnetwork.com`
 
 The API refuses to start outside Development/Testing when `App:BaseUrl` is missing or not an absolute URL, so production links cannot silently fall back to UAT.
 
@@ -294,7 +370,7 @@ docker compose --project-name campushostels-prod --env-file .env.prod -f docker-
 Verify delivery with a Super Manager session (the endpoint returns the provider error on failure):
 
 ```bash
-curl -i -X POST https://hostel.eobdigital.duckdns.org/api/managers/test-email \
+curl -i -X POST https://rentin.eobnetwork.com/api/managers/test-email \
   -H "Authorization: Bearer $SUPER_MANAGER_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"to":"you@example.com","template":"generic"}'
@@ -362,7 +438,7 @@ docker compose --project-name campushostels --env-file .env -f docker-compose.ym
 
 Never publish the socket proxy port or Dozzle port directly. The services use `restart: unless-stopped`, so they start automatically after a server reboot (assuming Docker itself is enabled); `dozzle-data/users.yml` persists and does not need regenerating. The main Jenkins deploy checks that `dozzle-data/users.yml` exists for UAT/production, validates nginx configuration, and recreates nginx so updated bind-mounted config files are picked up; `Jenkinsfile.fe` also reloads nginx after frontend/nginx changes.
 
-Production uses the same read-only Dozzle setup at `https://hostel.eobdigital.duckdns.org/logs/`, filtered to `com.docker.compose.project=campushostels-prod` and using its own credentials. One-time setup on the production checkout:
+Production uses the same read-only Dozzle setup at `https://rentin.eobnetwork.com/logs/`, filtered to `com.docker.compose.project=campushostels-prod` and using its own credentials. One-time setup on the production checkout:
 
 ```bash
 cd /home/eobkwaku/jenkins-docker/CampusHostels-Production
